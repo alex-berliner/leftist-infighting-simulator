@@ -74,19 +74,18 @@ pub struct EnemyDef {
 
 pub const fn edef(k: Kind) -> &'static EnemyDef {
     match k {
-        Kind::Drifter => &EnemyDef { hp: 1, radius: 6, score: 50, cost: 1, intro: 1, name: "DRIFTER" },
-        Kind::Bulwark => &EnemyDef { hp: 3, radius: 7, score: 150, cost: 3, intro: 2, name: "BULWARK" },
-        Kind::Spitter => &EnemyDef { hp: 2, radius: 7, score: 100, cost: 3, intro: 4, name: "SPITTER" },
-        Kind::Splitter => &EnemyDef { hp: 2, radius: 7, score: 100, cost: 3, intro: 6, name: "SPLITTER" },
-        Kind::Mini => &EnemyDef { hp: 1, radius: 3, score: 25, cost: 1, intro: 99, name: "MOTE" },
-        Kind::Cutter => &EnemyDef { hp: 1, radius: 5, score: 75, cost: 2, intro: 8, name: "CUTTER" },
-        Kind::Weaver => &EnemyDef { hp: 4, radius: 7, score: 200, cost: 4, intro: 11, name: "WEAVER" },
+        Kind::Drifter => &EnemyDef { hp: 1, radius: 6, score: 50, cost: 1, intro: 1, name: "HECKLER" },
+        Kind::Bulwark => &EnemyDef { hp: 3, radius: 7, score: 150, cost: 3, intro: 2, name: "HARDLINER" },
+        Kind::Spitter => &EnemyDef { hp: 2, radius: 7, score: 100, cost: 3, intro: 4, name: "PAMPHLETEER" },
+        Kind::Splitter => &EnemyDef { hp: 2, radius: 7, score: 100, cost: 3, intro: 6, name: "SPLINTER GROUP" },
+        Kind::Mini => &EnemyDef { hp: 1, radius: 3, score: 25, cost: 1, intro: 99, name: "SPLINTER" },
+        Kind::Cutter => &EnemyDef { hp: 1, radius: 5, score: 75, cost: 2, intro: 8, name: "SABOTEUR" },
+        Kind::Weaver => &EnemyDef { hp: 4, radius: 7, score: 200, cost: 4, intro: 11, name: "AGITATOR" },
     }
 }
 
 pub const SPAWNABLE: [Kind; 6] = [Kind::Drifter, Kind::Bulwark, Kind::Spitter, Kind::Splitter, Kind::Cutter, Kind::Weaver];
 
-pub const SECTOR_NAMES: [&str; 4] = ["THE OUTER LOOM", "ROSE NEBULA", "TIDEGLASS REACH", "EMBER CORE"];
 
 pub struct NeedleDef {
     pub name: &'static str,
@@ -117,3 +116,120 @@ pub const DIFFICULTIES: [(&str, &str, i32); 3] = [
 ];
 
 pub const RUN_WAVES: u32 = 20;
+
+// ------------------------------------------------------------------ story
+
+pub const P_SAW: u8 = 0;
+pub const P_LUTHEN: u8 = 1;
+pub const P_MON: u8 = 2;
+pub const P_KREEGYR: u8 = 3;
+pub const P_VEL: u8 = 4;
+pub const P_BIX: u8 = 5;
+pub const P_CARRO: u8 = 6;
+pub const P_KINO: u8 = 7;
+pub const P_DEDRA: u8 = 8;
+pub const P_HOOD: u8 = 9;
+pub const P_SYRIL: u8 = 10;
+
+pub struct CellDef {
+    /// Short cell name (<= 13 chars)
+    pub name: &'static str,
+    pub leader: &'static str,
+    /// Surname for the HUD boss label
+    pub short: &'static str,
+    pub portrait: u8,
+    /// Where they fight from (sector name when they are the rival)
+    pub home: &'static str,
+    pub motto: &'static str,
+    pub perk: &'static str,
+    /// Index into NEEDLES (movement/dash style)
+    pub style: usize,
+    pub hearts: i32,
+    pub start_upgrade: Option<usize>,
+    pub intro: [&'static str; 2],
+    pub taunt: &'static str,
+    pub retort: &'static str,
+    pub defeat: &'static str,
+}
+
+pub const CUSTOM_CELL: usize = 8;
+
+pub const CELLS: [CellDef; 9] = [
+    CellDef {
+        name: "PARTISANS", leader: "SAW GERRERA", short: "GERRERA", portrait: P_SAW, home: "SEGRA MILO",
+        motto: "EXTREMISTS. PROUDLY.", perk: "DASH BREAKS ARMOUR, BURNS", style: 2, hearts: 0, start_upgrade: Some(U_HOT),
+        intro: ["THE EMPIRE IS THE ENEMY. SO IS EVERY CELL THAT ISN'T US.", "I WILL FIGHT THEM ALL. I HAVE THE TIME."],
+        taunt: "YOU ARE NOT REBELS. YOU ARE TOURISTS. LEAVE MY ROCK.",
+        retort: "SAW GERRERA WILL NOT BE LECTURED. ON ANYTHING.",
+        defeat: "FINE. I WILL FOLLOW YOU. UNTIL I DON'T.",
+    },
+    CellDef {
+        name: "THE NETWORK", leader: "LUTHEN RAEL", short: "RAEL", portrait: P_LUTHEN, home: "THE GALLERY",
+        motto: "EVERYONE IS EXPENDABLE.", perk: "SWIFT. QUICK RECOVERY", style: 1, hearts: 0, start_upgrade: Some(U_QUICK),
+        intro: ["I BURN MY LIFE TO MAKE A SUNRISE I'LL NEVER SEE.", "THE OTHER CELLS WON'T LISTEN. MAKE THEM."],
+        taunt: "I'VE ALREADY SACRIFICED YOU. YOU JUST DON'T KNOW IT YET.",
+        retort: "CALM. CONTROLLED. NOW STRIKE.",
+        defeat: "...I CAN WORK WITH THIS. AND AROUND IT.",
+    },
+    CellDef {
+        name: "SENATE BLOC", leader: "MON MOTHMA", short: "MOTHMA", portrait: P_MON, home: "THE SENATE",
+        motto: "REFORM. EVENTUALLY.", perk: "+1 HEART. FUNDED: +25%", style: 0, hearts: 1, start_upgrade: Some(U_BOUNTY),
+        intro: ["WE NEED A UNITED REBELLION. AND A BUDGET.", "SOME CELLS WILL REQUIRE... PERSUADING."],
+        taunt: "I'M SURE WE CAN DISCUSS THIS. AFTER I DEFUND YOU.",
+        retort: "I MOVE THAT WE CRUSH THEM. ALL IN FAVOUR?",
+        defeat: "I'LL TELL THE SENATE IT WAS MY IDEA.",
+    },
+    CellDef {
+        name: "KREEGYR CELL", leader: "ANTO KREEGYR", short: "KREEGYR", portrait: P_KREEGYR, home: "SPELLHAUS",
+        motto: "FORTY FIGHTERS. ONE PLAN.", perk: "TWIN DASH. FAR REACH", style: 3, hearts: 0, start_upgrade: Some(U_REACH),
+        intro: ["SPELLHAUS IS OURS TO HIT.", "NOBODY ELSE GETS THE CREDIT. NOBODY."],
+        taunt: "SPELLHAUS IS MY OPERATION. GET YOUR OWN POWER STATION.",
+        retort: "FORTY OF MY BEST WILL SETTLE THIS.",
+        defeat: "SPELLHAUS WAS PROBABLY A TRAP ANYWAY.",
+    },
+    CellDef {
+        name: "ALDHANI CREW", leader: "VEL SARTHA", short: "SARTHA", portrait: P_VEL, home: "ALDHANI",
+        motto: "WE HAD A PLAN. ONCE.", perk: "BALANCED. LONGER THREAD", style: 0, hearts: 0, start_upgrade: Some(U_SPOOL),
+        intro: ["ALDHANI PROVED CELLS CAN WORK TOGETHER.", "ONCE. FOR ONE AFTERNOON."],
+        taunt: "WE PLANNED FOR MONTHS. YOU PLANNED NOTHING.",
+        retort: "STICK TO THE PLAN. THE PLAN IS HIT THEM.",
+        defeat: "OKAY. BUT CINTA GETS TO HATE YOU.",
+    },
+    CellDef {
+        name: "FERRIX", leader: "BIX CALEEN", short: "CALEEN", portrait: P_BIX, home: "FERRIX",
+        motto: "RING THE BELL.", perk: "BALANCED. EXTRA PULSE", style: 0, hearts: 0, start_upgrade: Some(U_PULSE),
+        intro: ["FERRIX STANDS. THE BELL RINGS FOR EVERYONE.", "IF THE OTHER CELLS COMPLAIN, BANG LOUDER."],
+        taunt: "FERRIX DOESN'T TAKE ORDERS FROM OFFWORLDERS.",
+        retort: "RING THE BELL. LET THEM HEAR IT.",
+        defeat: "FERRIX WILL REMEMBER THIS. LOUDLY.",
+    },
+    CellDef {
+        name: "GHORMAN FRONT", leader: "CARRO RYLANZ", short: "RYLANZ", portrait: P_CARRO, home: "GHORMAN",
+        motto: "A FRONT, NOT A COMMITTEE.", perk: "LOOPS LEAVE A FIELD", style: 0, hearts: 0, start_upgrade: Some(U_FIELD),
+        intro: ["GHORMAN WILL NOT KNEEL.", "NOT TO THE EMPIRE. NOT TO SAW. NOT TO ANYONE."],
+        taunt: "WE HAVE A FRONT. YOU HAVE A COMMITTEE.",
+        retort: "THEN WE STITCH THEM INTO THE FRONT. BY FORCE.",
+        defeat: "THE FRONT ACCEPTS YOUR MOTION. WITH AMENDMENTS.",
+    },
+    CellDef {
+        name: "NARKINA 5", leader: "KINO LOY", short: "LOY", portrait: P_KINO, home: "NARKINA 5",
+        motto: "ONE WAY OUT.", perk: "+1 HEART. AFTERGLOW", style: 0, hearts: 1, start_upgrade: Some(U_GLOW),
+        intro: ["ONE WAY OUT.", "EVERY OTHER CELL IS STANDING IN IT."],
+        taunt: "I KNOW HOW TO RUN A FLOOR. YOU'RE OFF SHIFT.",
+        retort: "ONE WAY OUT. THROUGH THEM.",
+        defeat: "...ONE WAY OUT. YOURS, APPARENTLY.",
+    },
+    CellDef {
+        name: "YOUR OWN", leader: "YOU", short: "YOU", portrait: P_HOOD, home: "A BASEMENT",
+        motto: "A CELL OF ONE.", perk: "PICK YOUR OWN STYLE", style: 0, hearts: 0, start_upgrade: None,
+        intro: ["OUR CELL HAS ONE MEMBER AND ZERO ALLIES.", "THE OTHER EIGHT CELLS ARE ALL SELLOUTS. LET'S GO."],
+        taunt: "",
+        retort: "OUR MANIFESTO IS 400 PAGES. YOU WILL ALL READ IT.",
+        defeat: "",
+    },
+];
+
+pub const ISB_HOME: &str = "IMPERIAL SECURITY";
+pub const ISB_TAUNT: &str = "PLEASE, KEEP FIGHTING EACH OTHER. IT SAVES US PAPERWORK.";
+pub const ISB_DEFEAT: &str = "THIS IS GOING TO LOOK TERRIBLE IN MY REPORT.";
+pub const DEATH_LINE: &str = "THE EMPIRE THANKS YOU FOR YOUR DIVISION.";

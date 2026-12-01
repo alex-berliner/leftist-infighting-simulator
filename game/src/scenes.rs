@@ -6,7 +6,7 @@ use agb::{
         tiled::{BackgroundId, RegularBackground, RegularBackgroundSize, TileEffect, TileFormat, TileSetting},
         WinIn,
     },
-    fixnum::{Num, Rect, num, vec2},
+    fixnum::{Num, Rect, vec2},
     input::Button,
 };
 
@@ -80,11 +80,11 @@ fn fade_out_wait(ctx: &mut Ctx, text: &mut Text, extra: Option<&RegularBackgroun
 
 fn logo_bg() -> RegularBackground {
     let mut bg = RegularBackground::new(Priority::P1, RegularBackgroundSize::Background32x32, TileFormat::FourBpp);
-    for y in 0..8 {
+    for y in 0..LOGO_ROWS as i32 {
         for x in 0..30 {
             let t = LOGO_MAP[(y * 30 + x) as usize];
             if t != 0 {
-                bg.set_tile((x, y + 1), &LOGO_TILES, TileSetting::new(t, TileEffect::new(false, false, BGPAL_LOGO)));
+                bg.set_tile((x, y), &LOGO_TILES, TileSetting::new(t, TileEffect::new(false, false, BGPAL_LOGO)));
             }
         }
     }
@@ -92,13 +92,15 @@ fn logo_bg() -> RegularBackground {
 }
 
 fn animate_logo_palette(ctx: &mut Ctx) {
-    // shimmer: rotate the gradient colours slowly
+    // a highlight glint sweeps across the chrome now and then
     let base = [LOGO_PAL.colour(1), LOGO_PAL.colour(2), LOGO_PAL.colour(3), LOGO_PAL.colour(4)];
-    let k = (ctx.frame / 10) as usize;
-    let shimmer = (ctx.frame / 3) % 90;
+    let shimmer = (ctx.frame / 3) % 80;
     for i in 0..4 {
-        let mut c = base[(i + k) % 4];
+        let mut c = base[i];
         if shimmer < 8 && i == (shimmer as usize / 2) {
+            c = Rgb15(0x7fff);
+        }
+        if shimmer >= 2 && shimmer < 10 && i == 2 && (shimmer as usize / 2) == 3 {
             c = Rgb15(0x7fff);
         }
         ctx.gfx.set_background_palette_colour(BGPAL_LOGO as usize, 1 + i, c);
@@ -109,8 +111,9 @@ fn animate_logo_palette(ctx: &mut Ctx) {
 fn splash(ctx: &mut Ctx) -> Scene {
     let mut text = Text::new(Priority::P0);
     text.clear();
-    text.print_center(9, "STITCHED TOGETHER WITH", PAL_GREY);
-    text.print_center(10, "RUST + AGB", PAL_CYAN);
+    text.print_center(8, "A NON-COMMERCIAL", PAL_GREY);
+    text.print_center(9, "FAN PARODY", PAL_GREY);
+    text.print_center(11, "MADE WITH RUST + AGB", PAL_CYAN);
     ctx.sky.show_near = false;
     ctx.fader.level = 16;
     ctx.fader.fade_in(1);
@@ -130,13 +133,13 @@ fn splash(ctx: &mut Ctx) -> Scene {
 // ------------------------------------------------------------- title/menu
 const MENU: [&str; 7] = ["RUN", "ENDLESS", "SEED RUN", "HOW TO PLAY", "RECORDS", "OPTIONS", "CREDITS"];
 const MENU_DESC: [&str; 7] = [
-    "20 WAVES, 4 SECTORS, 4 KNOTS",
-    "HOW LONG CAN YOU LAST?",
-    "ONE CODE, ONE SHARED RUN",
-    "LEARN THE ART OF STITCHING",
-    "SCORES, FEATS AND STATS",
+    "3 RIVAL CELLS, THEN THE ISB",
+    "THE INFIGHTING NEVER ENDS",
+    "ONE CODE, ONE SHARED SCHISM",
+    "THE ART OF SOLIDARITY",
+    "SCORES, FEATS AND GRUDGES",
     "SOUND, SHAKE AND FLASHES",
-    "WHO WOVE THIS LOOM",
+    "WHO STARTED THIS CELL",
 ];
 
 fn title(ctx: &mut Ctx, skip_intro: bool) -> Scene {
@@ -185,12 +188,14 @@ fn title(ctx: &mut Ctx, skip_intro: bool) -> Scene {
                 } else {
                     text.clear_rect(0, 13, 30, 1);
                 }
-                text.print_center(18, "V1.0  MADE WITH RUST + AGB", PAL_GREY);
+                text.print_center(16, "PLAY AS ONE OF EIGHT", PAL_GREY);
+                text.print_center(17, "LEFTIST REBEL CELLS...", PAL_GREY);
+                text.print_center(18, "OR START YOUR OWN!", PAL_GOLD);
                 if ctx.confirm() {
                     ctx.audio.play(Sfx::MenuOk);
                     menu_open = true;
                     menu_dirty = true;
-                    text.clear_rect(0, 10, 30, 10);
+                    text.clear_rect(0, 11, 30, 9);
                 }
             }
         } else {
@@ -235,9 +240,9 @@ fn title(ctx: &mut Ctx, skip_intro: bool) -> Scene {
             }
             if menu_dirty {
                 menu_dirty = false;
-                text.clear_rect(0, 10, 30, 10);
+                text.clear_rect(0, 11, 30, 9);
                 for (i, m) in MENU.iter().enumerate() {
-                    let y = 10 + i as i32;
+                    let y = 11 + i as i32;
                     let locked = i == 1 && !endless_unlocked;
                     let pal = if i == sel { PAL_CYAN } else if locked { PAL_GREY } else { PAL_WHITE };
                     let x = 11;
@@ -246,11 +251,11 @@ fn title(ctx: &mut Ctx, skip_intro: bool) -> Scene {
                         text.put(x + m.len() as i32 + 1, y, T_LOCK, PAL_GREY);
                     }
                 }
-                text.clear_rect(0, 18, 30, 1);
+                text.clear_rect(0, 19, 30, 1);
                 if locked_msg > 0 || (sel == 1 && !endless_unlocked) {
-                    text.print_center(18, "CLEAR A RUN TO UNLOCK", if locked_msg > 0 { PAL_RED } else { PAL_GREY });
+                    text.print_center(19, "CLEAR A RUN TO UNLOCK", if locked_msg > 0 { PAL_RED } else { PAL_GREY });
                 } else {
-                    text.print_center(18, MENU_DESC[sel], PAL_GREY);
+                    text.print_center(19, MENU_DESC[sel], PAL_GREY);
                 }
             }
         }
@@ -276,7 +281,7 @@ fn title(ctx: &mut Ctx, skip_intro: bool) -> Scene {
         if menu_open {
             let bob = ((t / 6) % 3) as i32;
             Object::new(a::CURSOR.sprite(0))
-                .set_pos((11 * 8 - 20 + bob, (10 + sel as i32) * 8))
+                .set_pos((11 * 8 - 20 + bob, (11 + sel as i32) * 8))
                 .set_priority(Priority::P0)
                 .show(&mut frame);
         }
@@ -305,131 +310,187 @@ fn title(ctx: &mut Ctx, skip_intro: bool) -> Scene {
     }
 }
 
-// ------------------------------------------------------------ needle select
+// -------------------------------------------------------------- cell select
+fn slot_pos(i: usize) -> (i32, i32) {
+    if i < 5 { (6 * i as i32, 3) } else { (3 + 6 * (i as i32 - 5), 8) }
+}
+
 fn select(ctx: &mut Ctx, mode: usize) -> Scene {
     let mut text = Text::new(Priority::P0);
     text.clear();
     ctx.fader.fade_in(2);
-    let mut needle = ctx.save.data.last_needle as usize % 4;
-    if ctx.save.data.needles & (1 << needle) == 0 {
-        needle = 0;
-    }
+    let mut sel = ctx.save.data.last_cell as usize % 9;
     let mut diff = ctx.save.data.last_difficulty as usize % 3;
-    let mut row = 0; // 0 = needle, 1 = difficulty, 2 = start
+    let mut style = ctx.save.data.custom_style as usize % 4;
+    let mut name = ctx.save.data.custom_name;
+    let mut step = 0; // 0 = choose cell, 1 = custom name, 2 = custom style, 3 = difficulty
+    let mut npos = 0usize;
     let mut rep_x = 0;
     let mut rep_y = 0;
     let mut dirty = true;
     let mut t: u32 = 0;
+    const SYMS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 '-.!";
     loop {
         ctx.tick();
         t += 1;
-        let unlocked = |n: usize, ctx: &Ctx| ctx.save.data.needles & (1 << n) != 0;
-        let dy = ctx.nav_y(&mut rep_y);
-        if dy != 0 {
-            row = ((row as i32 + dy + 3) % 3) as usize;
-            ctx.audio.play(Sfx::MenuMove);
-            dirty = true;
-        }
-        let dx = ctx.nav_x(&mut rep_x);
-        if dx != 0 {
-            if row == 0 {
-                needle = ((needle as i32 + dx + 4) % 4) as usize;
-            } else if row == 1 {
-                diff = ((diff as i32 + dx + 3) % 3) as usize;
-            }
-            ctx.audio.play(Sfx::MenuMove);
-            dirty = true;
-        }
         #[cfg(feature = "cheats")]
         if ctx.input.is_pressed(Button::Select) && ctx.pressed(Button::L) {
-            ctx.save.data.needles = 15;
             ctx.save.data.cleared_run = true;
+        }
+        let dx = ctx.nav_x(&mut rep_x);
+        let dy = ctx.nav_y(&mut rep_y);
+        let a = ctx.pressed(Button::A) || ctx.pressed(Button::Start);
+        let b = ctx.back();
+        if dx != 0 || dy != 0 || a || b {
             dirty = true;
         }
-        if ctx.back() {
-            ctx.audio.play(Sfx::MenuBack);
-            fade_out_wait(ctx, &mut text, None);
-            return Scene::Title(true);
-        }
-        if ctx.pressed(Button::A) || ctx.pressed(Button::Start) {
-            if row < 2 && !ctx.pressed(Button::Start) {
-                row += 1;
-                ctx.audio.play(Sfx::MenuMove);
-                dirty = true;
-            } else if unlocked(needle, ctx) {
-                ctx.audio.play(Sfx::MenuOk);
-                ctx.save.data.last_needle = needle as u8;
-                ctx.save.data.last_difficulty = diff as u8;
-                ctx.save.write();
-                fade_out_wait(ctx, &mut text, None);
-                ctx.audio.music(Music::None);
-                let seed = ctx.frame.wrapping_mul(2654435761) ^ 0x9e37_79b9;
-                return Scene::Play(Config { mode, needle, difficulty: diff, seed });
-            } else {
-                ctx.audio.play(Sfx::MenuBack);
-                row = 0;
-                dirty = true;
+        match step {
+            0 => {
+                if dx != 0 {
+                    sel = ((sel as i32 + dx + 9) % 9) as usize;
+                    ctx.audio.play(Sfx::MenuMove);
+                }
+                if dy != 0 {
+                    sel = if sel < 5 { (sel.min(3)) + 5 } else { sel - 5 };
+                    ctx.audio.play(Sfx::MenuMove);
+                }
+                if b {
+                    ctx.audio.play(Sfx::MenuBack);
+                    fade_out_wait(ctx, &mut text, None);
+                    return Scene::Title(true);
+                }
+                if a {
+                    ctx.audio.play(Sfx::MenuOk);
+                    step = if sel == CUSTOM_CELL { 1 } else { 3 };
+                }
+            }
+            1 => {
+                if dx != 0 {
+                    npos = ((npos as i32 + dx + 12) % 12) as usize;
+                    ctx.audio.play(Sfx::MenuMove);
+                }
+                if dy != 0 {
+                    let i = SYMS.iter().position(|&c| c == name[npos]).unwrap_or(0) as i32;
+                    name[npos] = SYMS[((i - dy + SYMS.len() as i32) % SYMS.len() as i32) as usize];
+                    ctx.audio.play(Sfx::MenuMove);
+                }
+                if a {
+                    ctx.audio.play(Sfx::MenuOk);
+                    step = 2;
+                } else if b {
+                    ctx.audio.play(Sfx::MenuBack);
+                    step = 0;
+                }
+            }
+            2 => {
+                if dx != 0 {
+                    style = ((style as i32 + dx + 4) % 4) as usize;
+                    ctx.audio.play(Sfx::MenuMove);
+                }
+                if a {
+                    ctx.audio.play(Sfx::MenuOk);
+                    step = 3;
+                } else if b {
+                    ctx.audio.play(Sfx::MenuBack);
+                    step = 1;
+                }
+            }
+            _ => {
+                if dx != 0 {
+                    diff = ((diff as i32 + dx + 3) % 3) as usize;
+                    ctx.audio.play(Sfx::MenuMove);
+                }
+                if b {
+                    ctx.audio.play(Sfx::MenuBack);
+                    step = if sel == CUSTOM_CELL { 2 } else { 0 };
+                } else if a {
+                    ctx.audio.play(Sfx::MenuOk);
+                    let sv = &mut ctx.save.data;
+                    sv.last_cell = sel as u8;
+                    sv.last_difficulty = diff as u8;
+                    sv.custom_name = name;
+                    sv.custom_style = style as u8;
+                    sv.cells_played |= 1 << sel;
+                    ctx.save.write();
+                    fade_out_wait(ctx, &mut text, None);
+                    ctx.audio.music(Music::None);
+                    let seed = ctx.frame.wrapping_mul(2654435761) ^ 0x9e37_79b9;
+                    let needle = if sel == CUSTOM_CELL { style } else { CELLS[sel].style };
+                    return Scene::Play(Config { mode, needle, cell: sel, difficulty: diff, seed });
+                }
             }
         }
         if dirty {
             dirty = false;
-            text.clear();
-            text.print_center(1, if mode == MODE_ENDLESS { "ENDLESS" } else { "NEW RUN" }, PAL_GOLD);
-            text.panel(2, 3, 26, 9, if row == 0 { PAL_SEL } else { PAL_WHITE });
+            text.print_center(1, if mode == MODE_ENDLESS { "  ENDLESS: CHOOSE A CELL  " } else { "  CHOOSE YOUR REBEL CELL  " }, PAL_GOLD);
+            for i in 0..9 {
+                let (x, y) = slot_pos(i);
+                text.panel(x, y, 5, 5, if i == sel { PAL_SEL } else { PAL_WHITE });
+            }
+            text.panel(0, 13, 30, 6, PAL_WHITE);
             text.opaque = true;
-            text.put(3, 7, T_ARROW_L, if row == 0 { PAL_CYAN } else { PAL_GREY });
-            text.put(26, 7, T_ARROW_R, if row == 0 { PAL_CYAN } else { PAL_GREY });
-            let nd = &NEEDLES[needle];
-            let un = unlocked(needle, ctx);
-            text.print(10, 4, if un { nd.name } else { "???" }, if un { PAL_CYAN } else { PAL_GREY });
-            if un {
-                text.print(10, 6, nd.desc1, PAL_WHITE);
-                text.print(10, 7, nd.desc2, PAL_WHITE);
-                // stat pips
-                let spd = (nd.speed - 300) / 40;
-                let reach = (nd.dash_len - 36) / 10;
-                let rec = (40 - nd.dash_cd) / 6;
-                for (i, (label, v)) in [("SPD", spd), ("RCH", reach), ("REC", rec)].iter().enumerate() {
-                    let y = 9 + i as i32 / 2;
-                    let x = 5 + (i as i32 % 2) * 11;
-                    let (x, y) = if i == 2 { (5, 10) } else { (x, y) };
-                    text.print(x, y, label, PAL_GREY);
-                    for k in 0..4 {
-                        text.put(x + 4 + k, y, if k < *v { T_DIAMOND } else { T_DOT }, if k < *v { PAL_CYAN } else { PAL_GREY });
+            let c = &CELLS[sel];
+            for y in 14..18 {
+                text.print(1, y, "                            ", PAL_WHITE);
+            }
+            match step {
+                0 => {
+                    let nm = if sel == CUSTOM_CELL { core::str::from_utf8(&name).unwrap_or("").trim_end() } else { c.name };
+                    text.print(2, 14, nm, PAL_GOLD);
+                    if sel != CUSTOM_CELL {
+                        text.print(28 - c.leader.len() as i32, 14, c.leader, PAL_CYAN);
+                    }
+                    text.print(2, 15, c.motto, PAL_WHITE);
+                    text.print(2, 17, c.perk, PAL_LIME);
+                }
+                1 | 2 => {
+                    text.print(2, 14, "NAME", if step == 1 { PAL_CYAN } else { PAL_GREY });
+                    for (i, &ch) in name.iter().enumerate() {
+                        let st = [ch];
+                        let pal = if step == 1 && i == npos { PAL_CYAN } else { PAL_WHITE };
+                        text.print(8 + i as i32, 14, core::str::from_utf8(&st).unwrap_or("?"), pal);
+                    }
+                    text.print(2, 16, "STYLE", if step == 2 { PAL_CYAN } else { PAL_GREY });
+                    let nd = &NEEDLES[style];
+                    let mut s = SBuf::new();
+                    s.s("< ").s(nd.name).s(" >");
+                    text.print(8, 16, s.as_str(), if step == 2 { PAL_GOLD } else { PAL_WHITE });
+                    text.print(8, 17, nd.desc1, PAL_GREY);
+                }
+                _ => {
+                    let (dn, dd, hp) = DIFFICULTIES[diff];
+                    let nd = &NEEDLES[if sel == CUSTOM_CELL { style } else { c.style }];
+                    let hearts = (hp + nd.hearts + c.hearts).max(1);
+                    text.print(2, 14, "DIFFICULTY", PAL_GREY);
+                    let mut s = SBuf::new();
+                    s.s("< ").s(dn).s(" >");
+                    text.print(14, 14, s.as_str(), if diff == 2 { PAL_RED } else if diff == 0 { PAL_LIME } else { PAL_GOLD });
+                    text.print(2, 15, dd, PAL_WHITE);
+                    text.print(2, 17, "HEARTS", PAL_GREY);
+                    for k in 0..hearts.min(8) {
+                        text.put(9 + k, 17, T_HEART, PAL_RED);
                     }
                 }
-                let hearts = (DIFFICULTIES[diff].2 + nd.hearts).max(1);
-                text.print(16, 10, "HP", PAL_GREY);
-                for k in 0..hearts.min(6) {
-                    text.put(19 + k, 10, T_HEART, PAL_RED);
-                }
-            } else {
-                text.put(10, 6, T_LOCK, PAL_GREY);
-                text.print(12, 6, "LOCKED", PAL_GREY);
-                text.print(10, 8, nd.unlock, PAL_RED);
             }
             text.opaque = false;
-            text.panel(2, 13, 26, 4, if row == 1 { PAL_SEL } else { PAL_WHITE });
-            text.opaque = true;
-            text.put(3, 14, T_ARROW_L, if row == 1 { PAL_CYAN } else { PAL_GREY });
-            text.put(26, 14, T_ARROW_R, if row == 1 { PAL_CYAN } else { PAL_GREY });
-            let (dn, dd, _) = DIFFICULTIES[diff];
-            text.print_center(14, dn, if diff == 2 { PAL_RED } else if diff == 0 { PAL_LIME } else { PAL_WHITE });
-            text.print_center(15, dd, PAL_GREY);
-            text.opaque = false;
-            text.print_center(18, if row == 2 { "> START <" } else { "START" }, if row == 2 { PAL_GOLD } else { PAL_GREY });
+            let hint = match step {
+                0 => "  A: CHOOSE   B: BACK  ",
+                1 => "UP/DOWN: LETTER  A: NEXT",
+                2 => " LEFT/RIGHT: STYLE  A: OK",
+                _ => "  A: START    B: BACK  ",
+            };
+            text.clear_rect(0, 19, 30, 1);
+            text.print_center(19, hint, PAL_GREY);
         }
-        let ang = F::new(t as i32) / 200;
-        let un = ctx.save.data.needles & (1 << needle) != 0;
+        let sel_now = sel;
         present(ctx, &mut text, None, |frame| {
-            let m = AffineMatrix::from_scale(vec2(num!(0.5), num!(0.5))) * AffineMatrix::from_rotation(-ang);
-            let mo = AffineMatrixObject::new(m);
-            let tag = crate::game::render_needle_tag(needle);
-            let f = if un { ((t / 30) % 2) as usize } else { 3 };
-            ObjectAffine::new(tag.sprite(f), mo, AffineMode::AffineDouble)
-                .set_pos((7 * 8 - 16, 7 * 8 - 12))
-                .set_priority(Priority::P0)
-                .show(frame);
+            for i in 0..9 {
+                let (x, y) = slot_pos(i);
+                let talking = i == sel_now && (t / 6) % 4 == 0;
+                let f = CELLS[i].portrait as usize * 2 + talking as usize;
+                let bob = if i == sel_now { ((t / 10) % 2) as i32 } else { 0 };
+                Object::new(a::PORTRAITS.sprite(f)).set_pos((x * 8 + 4, y * 8 + 4 - bob)).set_priority(Priority::P0).show(frame);
+            }
         });
     }
 }
@@ -474,7 +535,7 @@ fn daily(ctx: &mut Ctx) -> Scene {
             }
             fade_out_wait(ctx, &mut text, None);
             ctx.audio.music(Music::None);
-            return Scene::Play(Config { mode: MODE_DAILY, needle: 0, difficulty: 1, seed });
+            return Scene::Play(Config { mode: MODE_DAILY, needle: CELLS[5].style, cell: 5, difficulty: 1, seed });
         }
         if dirty {
             dirty = false;
@@ -492,7 +553,7 @@ fn daily(ctx: &mut Ctx) -> Scene {
                     text.put(10 + 3 * i as i32 + 1, 11, T_ARROW_D, PAL_CYAN);
                 }
             }
-            text.print_center(15, "LUMEN NEEDLE, STANDARD", PAL_WHITE);
+            text.print_center(15, "AS FERRIX, STANDARD", PAL_WHITE);
             let best = ctx.save.seed_best(code);
             let mut s = SBuf::new();
             s.s("BEST FOR THIS CODE ").n(best);
@@ -519,21 +580,15 @@ fn results(ctx: &mut Ctx, r: RunResult, cfg: Config) -> Scene {
             new_ach |= 1 << a;
         }
     };
-    let mut new_needle = None;
+    let new_needle: Option<usize> = None;
     if r.cleared {
-        if !ctx.save.data.cleared_run {
-            ctx.save.data.cleared_run = true;
-        }
-        if ctx.save.data.needles & 8 == 0 {
-            ctx.save.data.needles |= 8;
-            new_needle = Some(3);
-        }
+        ctx.save.data.cleared_run = true;
         unlock_ach(ctx, ACH_CLEAR);
         if r.difficulty == 2 {
             unlock_ach(ctx, ACH_FRAYED);
         }
     }
-    if ctx.save.data.needles == 15 {
+    if ctx.save.data.cells_played & 0xff == 0xff {
         unlock_ach(ctx, ACH_COLLECT);
     }
     if cfg.mode == MODE_DAILY {
@@ -586,7 +641,7 @@ fn results(ctx: &mut Ctx, r: RunResult, cfg: Config) -> Scene {
                     ctx.audio.play(Sfx::MenuOk);
                 } else {
                     entering = false;
-                    ctx.save.insert_score(cfg.mode, rank.unwrap(), ScoreEntry { score: r.score, initials, wave: r.wave.min(255) as u8, needle: r.needle as u8 });
+                    ctx.save.insert_score(cfg.mode, rank.unwrap(), ScoreEntry { score: r.score, initials, wave: r.wave.min(255) as u8, needle: cfg.cell as u8 });
                     ctx.save.data.last_initials = initials;
                     ctx.save.write();
                     ctx.audio.play(Sfx::Achieve);
@@ -613,7 +668,7 @@ fn results(ctx: &mut Ctx, r: RunResult, cfg: Config) -> Scene {
         if dirty {
             dirty = false;
             text.clear();
-            text.big_center(1, if r.cleared { "LOOM MENDED" } else { "RESULTS" }, if r.cleared { PAL_GOLD } else { PAL_CYAN });
+            text.big_center(1, if r.cleared { "UNITED!" } else { "RESULTS" }, if r.cleared { PAL_GOLD } else { PAL_CYAN });
             text.panel(3, 4, 24, 9, PAL_WHITE);
             text.opaque = true;
             text.print(5, 5, "SCORE", PAL_WHITE);
@@ -904,33 +959,38 @@ fn options(ctx: &mut Ctx) -> Scene {
 
 // ------------------------------------------------------------------ credits
 const CREDITS: &[(&str, u8)] = &[
-    ("NOVA STITCH", PAL_GOLD),
+    ("SAW GERRERA'S", PAL_GREY),
+    ("LEFTIST INFIGHTING", PAL_GOLD),
+    ("SIMULATOR", PAL_GOLD),
+    ("ANDOR EDITION", PAL_RED),
     ("", 0),
-    ("A GAME ABOUT CLOSING LOOPS", PAL_GREY),
+    ("A NON-COMMERCIAL FAN PARODY", PAL_GREY),
+    ("BASED ON A MEME", PAL_GREY),
     ("", 0),
     ("", 0),
     ("GAME DESIGN", PAL_CYAN),
     ("CLAUDE FABLE", PAL_WHITE),
     ("", 0),
-    ("CODE, ART AND SOUND", PAL_CYAN),
+    ("CODE, ART, SOUND, SCHISMS", PAL_CYAN),
     ("CLAUDE", PAL_WHITE),
     ("", 0),
-    ("MUSIC", PAL_CYAN),
-    ("PROCEDURAL CHIPTUNE", PAL_WHITE),
-    ("", 0),
     ("BUILT WITH", PAL_CYAN),
-    ("RUST", PAL_WHITE),
-    ("AGB 0.25 BY THE AGBRS TEAM", PAL_WHITE),
+    ("RUST AND AGB 0.25", PAL_WHITE),
     ("MGBA FOR TESTING", PAL_WHITE),
     ("", 0),
     ("", 0),
-    ("SPECIAL THANKS", PAL_CYAN),
-    ("EVERY STAR IN THE SKY", PAL_WHITE),
-    ("AND YOU, FOR PLAYING", PAL_WHITE),
+    ("STAR WARS AND ANDOR", PAL_GREY),
+    ("AND ALL RELATED CHARACTERS", PAL_GREY),
+    ("BELONG TO LUCASFILM.", PAL_GREY),
+    ("THIS IS AN UNOFFICIAL,", PAL_GREY),
+    ("UNAFFILIATED FAN WORK.", PAL_GREY),
     ("", 0),
     ("", 0),
+    ("NO CELLS WERE UNITED", PAL_WHITE),
+    ("IN THE MAKING OF THIS GAME", PAL_WHITE),
     ("", 0),
-    ("THE LOOM REMEMBERS", PAL_MAGENTA),
+    ("", 0),
+    ("ONE WAY OUT.", PAL_MAGENTA),
 ];
 
 fn credits(ctx: &mut Ctx) -> Scene {
@@ -1029,9 +1089,9 @@ fn howto(ctx: &mut Ctx, then_play: bool) -> Scene {
             text.print_center(1, s.as_str(), PAL_GOLD);
             let lines: [&str; 4] = match page {
                 0 => ["MOVE WITH THE D-PAD.", "PRESS A TO DASH. DASHING", "MAKES YOU INVULNERABLE", "AND CUTS THROUGH FOES."],
-                1 => ["EVERY DASH LAYS THREAD.", "CROSS YOUR OWN THREAD", "TO CLOSE A LOOP. FOES", "INSIDE ARE STITCHED!"],
+                1 => ["EVERY DASH LAYS THREAD.", "CROSS YOUR OWN THREAD", "TO CLOSE A LOOP. RIVALS", "INSIDE ARE STITCHED UP!"],
                 2 => ["BIG LOOPS SCORE BIG.", "THREAD BURNS FOES THAT", "TOUCH IT. B FIRES A PULSE", "THAT CLEARS SHOTS."],
-                _ => ["CLEAR WAVES TO CHOOSE", "NEW THREADS (UPGRADES).", "EVERY FIFTH WAVE, A KNOT", "AWAITS. STITCH ITS CORE."],
+                _ => ["CLEAR WAVES TO CHOOSE", "NEW THREADS (UPGRADES).", "EVERY 5TH WAVE, A RIVAL", "LEADER. LOOP THEIR CORE."],
             };
             for (i, l) in lines.iter().enumerate() {
                 text.print_center(14 + i as i32, l, if i == 0 { PAL_CYAN } else { PAL_WHITE });

@@ -37,6 +37,7 @@ agb::include_aseprite!(
     64 "gfx/sprites/boss_core4.png",
     16 "gfx/sprites/plate.png",
     16 "gfx/sprites/icons.png",
+    32 "gfx/sprites/portraits.png",
     "gfx/sprites/cursor.png",
 );
 

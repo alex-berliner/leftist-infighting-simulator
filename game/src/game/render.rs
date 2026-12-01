@@ -105,12 +105,12 @@ pub fn boss_name(sector: usize) -> &'static str {
 
 fn kind_tip(k: Kind) -> &'static str {
     match k {
-        Kind::Drifter => "DASH THROUGH IT OR STITCH IT",
-        Kind::Bulwark => "ARMOURED: STITCH OR BURN IT",
-        Kind::Spitter => "LOOPS ERASE ITS SHOTS",
-        Kind::Splitter => "IT BURSTS INTO MOTES",
-        Kind::Cutter => "IT SEVERS YOUR THREAD!",
-        Kind::Weaver => "AVOID ITS STAR TRAILS",
+        Kind::Drifter => "DASH THROUGH OR STITCH THEM",
+        Kind::Bulwark => "WON'T BUDGE. STITCH OR BURN",
+        Kind::Spitter => "LOOPS ERASE DENUNCIATIONS",
+        Kind::Splitter => "SPLITS INTO SMALLER GROUPS",
+        Kind::Cutter => "IT CUTS YOUR THREAD!",
+        Kind::Weaver => "AVOID ITS TRAIL OF OUTRAGE",
         Kind::Mini => "",
     }
 }
@@ -230,6 +230,12 @@ impl Game {
             }
         }
 
+        if self.phase == Phase::Talk {
+            let line = self.talk[self.talk_i];
+            let talking = self.talk_shown < line.text.len() && (t / 5) % 2 == 0;
+            let f = line.portrait as usize * 2 + talking as usize;
+            Object::new(a::PORTRAITS.sprite(f)).set_pos((8, 13 * 8 + 12)).set_priority(Priority::P0).show(frame);
+        }
         if self.phase == Phase::Draft {
             for k in 0..3 {
                 let u = self.draft[k];
@@ -397,6 +403,7 @@ impl Game {
         self.last_hud = sig;
         self.hud_dirty = false;
         let endless = self.is_endless();
+        let boss_short = self.boss_short();
         // Compose the HUD into a buffer, then write only changed cells.
         let mut buf = [(SOLID_BASE + 6, PAL_WHITE); 90];
         for x in 0..30 {
@@ -451,8 +458,8 @@ impl Game {
         }
         // boss or foes
         if let Some(b) = &self.boss {
-            let nm = boss_name(((b.level.max(1) - 1) % 4) as usize);
-            text(&mut put, 19 - (nm.len() as i32 - 4), 1, &nm[4..], PAL_MAGENTA);
+            let nm = boss_short;
+            text(&mut put, 19 - nm.len() as i32, 1, nm, PAL_MAGENTA);
             for i in 0..b.max_hp.min(9) {
                 put(20 + i, 1, if i < b.hp { T_DIAMOND } else { T_DOT }, if i < b.hp { PAL_MAGENTA } else { PAL_GREY });
             }
@@ -502,7 +509,7 @@ impl Game {
                     self.hud.band(6, 11);
                     self.hud.opaque = true;
                     self.hud.big_center(7, "VICTORY", PAL_GOLD);
-                    self.hud.print_center(10, "THE LOOM IS MENDED", PAL_CYAN);
+                    self.hud.print_center(10, "THE REBELLION IS UNITED", PAL_CYAN);
                     self.hud.opaque = false;
                 }
             }
@@ -511,13 +518,15 @@ impl Game {
                     self.draw_wave_banner();
                 }
             }
+            Phase::Talk => self.draw_talk(),
             _ => {}
         }
     }
 
     pub fn draw_wave_banner(&mut self) {
         let boss = self.is_boss_wave();
-        let boss_name = boss_name(self.sector_for_wave(self.wave));
+        let boss_name = self.boss_title();
+        let home = self.sector_home();
         let h = &mut self.hud;
         h.clear_rect(0, 3, 30, 16);
         let first_of_sector = self.wave % 5 == 1;
@@ -527,25 +536,76 @@ impl Game {
             let mut s = SBuf::new();
             s.s("SECTOR ").n((self.wave - 1) / 5 + 1);
             h.print_center(4, s.as_str(), PAL_GREY);
-            h.print_center(5, SECTOR_NAMES[self.sector % 4], PAL_CYAN);
+            h.print_center(5, home, PAL_CYAN);
         }
         if boss {
             h.big_center(7, boss_name, PAL_MAGENTA);
             h.print_center(10, "STITCH A LOOP AROUND", PAL_WHITE);
-            h.print_center(11, "ITS GLOWING CORE", PAL_WHITE);
+            h.print_center(11, "THEIR CORE OF CONVICTION", PAL_WHITE);
         } else {
             let mut s = SBuf::new();
             s.s("WAVE ").n(self.wave);
             h.big_center(7, s.as_str(), PAL_WHITE);
             if self.wave == 1 {
                 h.print_center(10, "DASH IN A LOOP TO STITCH", PAL_CYAN);
-                h.print_center(11, "FOES INSIDE ARE DESTROYED", PAL_WHITE);
+                h.print_center(11, "RIVALS INSIDE ARE PURGED", PAL_WHITE);
             } else if let Some(k) = self.new_kind {
                 let mut s = SBuf::new();
                 s.s("NEW FOE: ").s(edef(k).name);
                 h.print_center(10, s.as_str(), PAL_GOLD);
                 h.print_center(11, kind_tip(k), PAL_WHITE);
             }
+        }
+        h.opaque = false;
+    }
+
+    fn draw_talk(&mut self) {
+        let line = self.talk[self.talk_i];
+        let h = &mut self.hud;
+        if self.talk_drawn != self.talk_i {
+            self.talk_drawn = self.talk_i;
+            h.band(13, 19);
+            h.opaque = true;
+            let name = core::str::from_utf8(&line.name).unwrap_or("").trim_end();
+            h.print(6, 14, "              ", PAL_GOLD);
+            h.print(6, 14, name, PAL_GOLD);
+            h.opaque = false;
+        }
+        // word-wrapped, revealed a few characters at a time
+        let text = line.text.as_bytes();
+        let width = 22;
+        let mut rows = [(0usize, 0usize); 3];
+        let mut start = 0;
+        for r in rows.iter_mut() {
+            while start < text.len() && text[start] == b' ' {
+                start += 1;
+            }
+            let mut end = (start + width).min(text.len());
+            if end < text.len() {
+                if let Some(sp) = text[start..end + 1].iter().rposition(|&c| c == b' ') {
+                    if sp > 0 {
+                        end = start + sp;
+                    }
+                }
+            }
+            *r = (start, end);
+            start = end;
+        }
+        h.opaque = true;
+        for (k, &(a, b)) in rows.iter().enumerate() {
+            let mut buf = [b' '; 22];
+            for i in a..b {
+                if i < self.talk_shown {
+                    buf[i - a] = text[i];
+                }
+            }
+            h.print(6, 15 + k as i32, core::str::from_utf8(&buf).unwrap_or(""), PAL_WHITE);
+        }
+        let done = self.talk_shown >= text.len();
+        if done && (self.now / 16) % 2 == 0 {
+            h.put(27, 18, T_ARROW_D, PAL_CYAN);
+        } else {
+            h.put(27, 18, PANEL_BASE + 4, PAL_WHITE);
         }
         h.opaque = false;
     }

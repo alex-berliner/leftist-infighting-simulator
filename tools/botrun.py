@@ -16,15 +16,15 @@ for i in range(n):
     if endless:
         # back to the menu (endless now unlocked), pick ENDLESS
         lines += ['press B', 'wait 60', 'press DOWN', 'press A', 'wait 60']
-    for _ in range(needle):
+    for _ in range(needle):  # here: cell index
         lines += ['press RIGHT', 'wait 4']
-    # difficulty row: go down to row 1 and adjust
-    lines += ['press DOWN', 'wait 4']
+    # choose the cell (A), then difficulty (LEFT/RIGHT from Standard), then start (A)
+    lines += ['press A', 'wait 6']
     for _ in range(diff - 1 if diff >= 1 else 0):
         lines += ['press RIGHT', 'wait 4']
     if diff == 0:
         lines += ['press LEFT', 'wait 4']
-    lines += ['press START']
+    lines += ['press A']
     if 'god' in sys.argv:
         lines += ['wait 200', 'hold SELECT', 'press R', 'release']
     lines += ['wait 90000']

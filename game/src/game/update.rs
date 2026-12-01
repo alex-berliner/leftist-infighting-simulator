@@ -135,10 +135,10 @@ impl Game {
                 if self.phase_t >= 110 {
                     let run_done = !self.is_endless() && self.wave >= RUN_WAVES;
                     if run_done {
-                        self.phase = Phase::Victory;
-                        self.phase_t = 0;
                         ctx.audio.music(Music::Results);
                         self.hud.clear_rect(0, 3, 30, 17);
+                        let lines = self.ending_talk();
+                        self.start_talk(lines, TalkNext::Victory);
                     } else {
                         self.enter_draft(ctx);
                     }
@@ -147,6 +147,10 @@ impl Game {
             Phase::Draft => {
                 self.update_effects();
                 self.update_draft(ctx);
+            }
+            Phase::Talk => {
+                self.update_effects();
+                self.update_talk(ctx);
             }
             Phase::SectorChange => {
                 self.update_player(ctx, true);
@@ -174,8 +178,9 @@ impl Game {
                     self.burst(x, y, SPARK_CYAN, 6);
                 }
                 if self.phase_t == 150 {
-                    self.outcome = Some(Outcome::Finished(self.result(false)));
-                    ctx.fader.fade_out(1);
+                    self.hud.clear_rect(0, 3, 30, 17);
+                    let line = Line { portrait: P_DEDRA, name: name14(b"DEDRA MEERO"), text: DEATH_LINE };
+                    self.start_talk(alloc::vec![line], TalkNext::Finish);
                 }
             }
             Phase::Victory => {
@@ -194,6 +199,57 @@ impl Game {
                 }
             }
         }
+    }
+
+    // ------------------------------------------------------------------- talk
+    fn update_talk(&mut self, ctx: &mut Ctx) {
+        let len = self.talk[self.talk_i].text.len();
+        if self.talk_shown < len {
+            self.talk_shown = (self.talk_shown + 2).min(len);
+            if self.phase_t % 6 == 0 {
+                ctx.audio.play_pitched(Sfx::MenuMove, 200 + (self.talk[self.talk_i].portrait as u16) * 12);
+            }
+        }
+        if self.phase_t < 8 {
+            return;
+        }
+        let skip = ctx.pressed(Button::Start) || (cfg!(feature = "bot") && self.phase_t > 30);
+        if ctx.pressed(Button::A) || ctx.pressed(Button::B) || skip {
+            if self.talk_shown < len && !skip {
+                self.talk_shown = len;
+            } else if self.talk_i + 1 < self.talk.len() && !skip {
+                self.talk_i += 1;
+                self.talk_shown = 0;
+                ctx.audio.play(Sfx::MenuOk);
+            } else {
+                self.end_talk(ctx);
+            }
+        }
+    }
+
+    fn end_talk(&mut self, ctx: &mut Ctx) {
+        self.hud.clear_rect(0, 3, 30, 17);
+        self.phase_t = 0;
+        match self.talk_next {
+            TalkNext::WaveIntro => {
+                self.phase = Phase::WaveIntro;
+                self.redraw_phase_text();
+            }
+            TalkNext::ResumeClear => {
+                self.phase = Phase::WaveClear;
+                self.draw_wave_clear();
+            }
+            TalkNext::Victory => {
+                self.phase = Phase::Victory;
+            }
+            TalkNext::Finish => {
+                self.phase = Phase::Dead;
+                self.phase_t = 151;
+                self.outcome = Some(Outcome::Finished(self.result(false)));
+                ctx.fader.fade_out(1);
+            }
+        }
+        self.hud_dirty = true;
     }
 
     // ------------------------------------------------------------------ waves
@@ -351,14 +407,14 @@ impl Game {
         }
         self.hazards.clear();
         self.draw_wave_clear();
+        if self.is_boss_wave() {
+            let line = self.rival_line(self.wave_sector_k(), true);
+            self.start_talk(alloc::vec![line], TalkNext::ResumeClear);
+        }
         if self.sector_for_wave(self.wave + 1) >= 2 && !self.is_endless() {
             self.achieve(ctx, ACH_SECTOR3);
         }
-        if self.sector_for_wave(self.wave + 1) >= 1 && ctx.save.data.needles & 2 == 0 {
-            ctx.save.data.needles |= 2;
-            self.toasts.push((101, 150));
-            ctx.audio.play(Sfx::Achieve);
-        }
+
         if self.is_endless() && self.wave + 1 >= 25 {
             self.achieve(ctx, ACH_ENDLESS);
         }
@@ -1631,10 +1687,7 @@ impl Game {
         if !self.damaged_boss {
             self.achieve(ctx, ACH_FLAWLESS);
         }
-        if ctx.save.data.stats.knots + self.knots >= 3 && ctx.save.data.needles & 4 == 0 {
-            ctx.save.data.needles |= 4;
-            self.toasts.push((102, 150));
-        }
+
         // clear minions with the boss
         for i in 0..self.enemies.len() {
             if !self.enemies[i].dead {

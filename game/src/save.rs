@@ -2,7 +2,7 @@
 use agb::save::{SaveSlotManager, Slot};
 use serde::{Deserialize, Serialize};
 
-pub const SAVE_MAGIC: [u8; 32] = *b"nova-stitch-save-v2_____________";
+pub const SAVE_MAGIC: [u8; 32] = *b"leftist-infighting-sim-v3_______";
 
 pub const MODE_RUN: usize = 0;
 pub const MODE_ENDLESS: usize = 1;
@@ -57,6 +57,10 @@ pub struct SaveData {
     pub daily_code: [u8; 4],
     /// Best score per seed code (most recent codes kept).
     pub seed_bests: [([u8; 4], u32); 8],
+    pub custom_name: [u8; 12],
+    pub custom_style: u8,
+    pub last_cell: u8,
+    pub cells_played: u16,
 }
 
 impl Default for SaveData {
@@ -74,6 +78,10 @@ impl Default for SaveData {
             last_difficulty: 1,
             daily_code: *b"STAR",
             seed_bests: [([0; 4], 0); 8],
+            custom_name: *b"PEOPLES CELL",
+            custom_style: 0,
+            last_cell: 0,
+            cells_played: 0,
         }
     }
 }
@@ -146,15 +154,15 @@ pub const ACHIEVEMENTS: [(&str, &str); 12] = [
     ("FIRST STITCH", "CLOSE YOUR FIRST LOOP"),
     ("CAT'S CRADLE", "STITCH 5 FOES AT ONCE"),
     ("GRAND WEAVE", "STITCH 8 FOES AT ONCE"),
-    ("UNKNOTTED", "DEFEAT A KNOT"),
-    ("FLAWLESS", "BEAT A KNOT UNHARMED"),
+    ("UNITED FRONT", "DEFEAT A RIVAL LEADER"),
+    ("FLAWLESS", "BEAT A LEADER UNHARMED"),
     ("STARGAZER", "REACH SECTOR 3"),
-    ("LOOMBREAKER", "CLEAR A FULL RUN"),
+    ("ONE REBELLION", "CLEAR A FULL RUN"),
     ("FRAYED NERVES", "CLEAR A RUN ON FRAYED"),
     ("FULL SPOOL", "REACH A x9 COMBO"),
     ("BRIGHT STAR", "SCORE 100000 IN A GAME"),
     ("NIGHT OWL", "REACH WAVE 25 IN ENDLESS"),
-    ("COLLECTOR", "UNLOCK EVERY NEEDLE"),
+    ("BIG TENT", "PLAY AS ALL EIGHT CELLS"),
 ];
 
 pub const ACH_FIRST: usize = 0;

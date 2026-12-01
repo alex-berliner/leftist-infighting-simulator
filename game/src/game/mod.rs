@@ -4,7 +4,6 @@ pub mod entities;
 pub mod thread;
 mod render;
 mod update;
-pub use render::needle_tag as render_needle_tag;
 
 use alloc::vec::Vec;
 
@@ -25,7 +24,10 @@ use thread::{Canvas, Thread};
 #[derive(Clone, Copy)]
 pub struct Config {
     pub mode: usize,
+    /// Movement/dash style (index into NEEDLES)
     pub needle: usize,
+    /// Which rebel cell you lead (index into CELLS)
+    pub cell: usize,
     pub difficulty: usize,
     pub seed: u32,
 }
@@ -61,6 +63,30 @@ pub enum Phase {
     SectorChange,
     Dead,
     Victory,
+    Talk,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TalkNext {
+    WaveIntro,
+    ResumeClear,
+    Victory,
+    Finish,
+}
+
+#[derive(Clone, Copy)]
+pub struct Line {
+    pub portrait: u8,
+    pub name: [u8; 14],
+    pub text: &'static str,
+}
+
+pub fn name14(s: &[u8]) -> [u8; 14] {
+    let mut n = [b' '; 14];
+    for (i, &c) in s.iter().take(14).enumerate() {
+        n[i] = c;
+    }
+    n
 }
 
 pub struct Player {
@@ -138,6 +164,14 @@ pub struct Game {
     pub last_hud: (u32, u32, i32, u8, u32),
     pub perf_max: u32,
     pub god: bool,
+    pub rivals: [usize; 3],
+    pub custom_name: [u8; 12],
+    pub talk: Vec<Line>,
+    pub talk_i: usize,
+    pub talk_shown: usize,
+    pub talk_next: TalkNext,
+    pub talk_drawn: usize,
+    pub talk_prev: Phase,
     pub dbg_flash: u32,
     pub dbg_play: [u32; 7],
     pub spr_cache: render::SprCache,
@@ -152,8 +186,8 @@ pub struct Game {
 impl Game {
     pub fn new(cfg: Config, save: &SaveData) -> Self {
         let n = &NEEDLES[cfg.needle];
-        let hearts = (DIFFICULTIES[cfg.difficulty].2 + n.hearts).max(1);
-        let _ = save;
+        let cell = &CELLS[cfg.cell];
+        let hearts = (DIFFICULTIES[cfg.difficulty].2 + n.hearts + cell.hearts).max(1);
         let mut g = Game {
             cfg,
             rng: Rng::new(cfg.seed),
@@ -227,6 +261,14 @@ impl Game {
             last_hud: (u32::MAX, 0, 0, 0, 0),
             perf_max: 0,
             god: false,
+            rivals: [0, 1, 2],
+            custom_name: [b' '; 12],
+            talk: Vec::new(),
+            talk_i: 0,
+            talk_shown: 0,
+            talk_next: TalkNext::WaveIntro,
+            talk_drawn: usize::MAX,
+            talk_prev: Phase::WaveIntro,
             dbg_flash: 0,
             dbg_play: [0; 7],
             spr_cache: render::SprCache::new(),
@@ -238,7 +280,102 @@ impl Game {
             perf_marks: [0; 6],
         };
         g.hud.clear();
+        g.custom_name = save.custom_name;
+        // three rival cells for this run (never your own), then the ISB
+        let mut pool: Vec<usize> = (0..CUSTOM_CELL).filter(|&c| c != cfg.cell).collect();
+        for k in 0..3 {
+            let i = g.rng.range(pool.len() as u32) as usize;
+            g.rivals[k] = pool.remove(i);
+        }
+        if let Some(u) = cell.start_upgrade {
+            g.apply_upgrade(u);
+        }
         g
+    }
+
+    /// The rival cell for a 0-based sector count; None = the ISB.
+    pub fn sector_rival(&self, k: u32) -> Option<usize> {
+        if k % 4 == 3 { None } else { Some(self.rivals[((k - k / 4) % 3) as usize]) }
+    }
+
+    pub fn wave_sector_k(&self) -> u32 {
+        (self.wave.max(1) - 1) / 5
+    }
+
+    pub fn sector_home(&self) -> &'static str {
+        match self.sector_rival(self.wave_sector_k()) {
+            Some(c) => CELLS[c].home,
+            None => ISB_HOME,
+        }
+    }
+
+    pub fn boss_title(&self) -> &'static str {
+        match self.sector_rival(self.wave_sector_k()) {
+            Some(c) => CELLS[c].leader,
+            None => "DEDRA MEERO",
+        }
+    }
+
+    pub fn boss_short(&self) -> &'static str {
+        match self.sector_rival(self.wave_sector_k()) {
+            Some(c) => CELLS[c].short,
+            None => "MEERO",
+        }
+    }
+
+    fn me_line(&self, text: &'static str) -> Line {
+        let c = &CELLS[self.cfg.cell];
+        let name = if self.cfg.cell == CUSTOM_CELL { self.custom_name_trim() } else { name14(c.leader.as_bytes()) };
+        Line { portrait: c.portrait, name, text }
+    }
+
+    fn custom_name_trim(&self) -> [u8; 14] {
+        name14(&self.custom_name)
+    }
+
+    fn rival_line(&self, k: u32, defeat: bool) -> Line {
+        match self.sector_rival(k) {
+            Some(c) => Line { portrait: CELLS[c].portrait, name: name14(CELLS[c].leader.as_bytes()), text: if defeat { CELLS[c].defeat } else { CELLS[c].taunt } },
+            None => Line { portrait: P_DEDRA, name: name14(b"DEDRA MEERO"), text: if defeat { ISB_DEFEAT } else { ISB_TAUNT } },
+        }
+    }
+
+    pub fn start_talk(&mut self, lines: Vec<Line>, next: TalkNext) {
+        if lines.is_empty() {
+            return;
+        }
+        self.talk = lines;
+        self.talk_i = 0;
+        self.talk_shown = 0;
+        self.talk_next = next;
+        self.talk_drawn = usize::MAX;
+        self.talk_prev = self.phase;
+        self.hud.clear_rect(0, 3, 30, 17);
+        self.phase = Phase::Talk;
+        self.phase_t = 0;
+    }
+
+    /// Lines shown when a new sector begins: your intro on the first, the rival's taunt and your retort.
+    pub fn sector_talk(&self) -> Vec<Line> {
+        let mut v = Vec::new();
+        if self.wave == 1 {
+            let c = &CELLS[self.cfg.cell];
+            v.push(self.me_line(c.intro[0]));
+            v.push(self.me_line(c.intro[1]));
+        }
+        v.push(self.rival_line(self.wave_sector_k(), false));
+        v.push(self.me_line(CELLS[self.cfg.cell].retort));
+        v
+    }
+
+    pub fn ending_talk(&self) -> Vec<Line> {
+        let quitter = if self.cfg.cell == 0 { (P_LUTHEN, "LUTHEN RAEL") } else { (P_SAW, "SAW GERRERA") };
+        alloc::vec![
+            self.me_line("EVERY CELL. ONE REBELLION. WE ACTUALLY DID IT."),
+            Line { portrait: P_SYRIL, name: name14(b"SYRIL KARN"), text: "ISB NOTE: THE REBELS AGREE ON ONE THING. THEY HATE EACH OTHER." },
+            self.me_line("...WAIT. WHO CALLED A VOTE ON THE NAME?"),
+            Line { portrait: quitter.0, name: name14(quitter.1.as_bytes()), text: "I DID. I AM LEAVING. I AM STARTING MY OWN CELL." },
+        ]
     }
 
     pub fn is_endless(&self) -> bool {
@@ -342,7 +479,7 @@ impl Game {
         }
         #[cfg(feature = "cheats")]
         self.cheats(ctx);
-        if ctx.pressed(Button::Start) && matches!(self.phase, Phase::Play | Phase::WaveIntro | Phase::WaveClear) {
+        if ctx.pressed(Button::Start) && matches!(self.phase, Phase::Play | Phase::WaveIntro) {
             self.paused = true;
             self.pause_sel = 0;
             self.pause_confirm = false;
@@ -460,6 +597,10 @@ impl Game {
         }
         self.redraw_phase_text();
         self.hud_dirty = true;
+        if self.wave % 5 == 1 {
+            let lines = self.sector_talk();
+            self.start_talk(lines, TalkNext::WaveIntro);
+        }
     }
 
     pub fn redraw_phase_text(&mut self) {

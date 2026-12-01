@@ -468,41 +468,59 @@ THREAD_PAL[15] = WHITE
 
 # --------------------------------------------------------------- title logo
 # Chunky 3x-scaled 5x7 font with gradient (cyan -> violet) and dark outline.
+LOGO_ROWS = 10
+
+
 def render_logo():
-    """Bold 3x-scaled logo with gradient, bevel, outline, drop shadow and a stitched seam."""
-    W, H = 240, 64
+    """Box-art style logo: small byline, chrome italic title on three lines, red 'ANDOR EDITION' pill."""
+    W, H = 240, LOGO_ROWS * 8
     px = [[0] * W for _ in range(H)]
-    words = ["NOVA", "STITCH"]
-    scale = 3
-    ys = [1, 29]
-    cellw = 7  # 5 px glyph + 1 bold + 1 gap
-    for wi, word in enumerate(words):
-        width = len(word) * cellw * scale - scale
-        x0 = (W - width) // 2
-        y0 = ys[wi]
-        for ci, ch in enumerate(word):
-            rows = FONT[ch]
-            # bold: dilate one pixel to the right
-            bold = [[0] * 6 for _ in range(7)]
+
+    def put_text(text, x0, y0, scale, colour_fn, bold=True, cellw=None):
+        cw = cellw if cellw else (7 if bold else 6)
+        for ci, ch in enumerate(text):
+            rows = FONT.get(ch, FONT["?"])
+            g = [[0] * 6 for _ in range(7)]
             for y, row in enumerate(rows):
                 for x, c in enumerate(row):
                     if c == "#":
-                        bold[y][x] = 1
-                        bold[y][x + 1] = 1
+                        g[y][x] = 1
+                        if bold:
+                            g[y][x + 1] = 1
             for y in range(7):
                 for x in range(6):
-                    if bold[y][x]:
+                    if g[y][x]:
                         for dy in range(scale):
                             for dx in range(scale):
                                 yy = y0 + y * scale + dy
-                                xx = x0 + ci * cellw * scale + x * scale + dx
-                                band = 1 + min(3, (y * scale + dy) * 4 // (7 * scale))
-                                px[yy][xx] = band
-    out = [r[:] for r in px]
+                                xx = x0 + ci * cw * scale + x * scale + dx
+                                if 0 <= xx < W and 0 <= yy < H:
+                                    px[yy][xx] = colour_fn(y * scale + dy, 7 * scale)
+
+    def chrome(ly, h):
+        # white top, silver middle band, bright bottom edge
+        k = ly * 6 // h
+        return [1, 1, 2, 3, 4, 2][min(k, 5)]
+
+    # byline
+    put_text("SAW GERRERA'S", 30, 1, 1, lambda a, b: 5, bold=False)
+    # title lines (scale 2, bold)
+    lines = [("LEFTIST", 10), ("INFIGHTING", 26), ("SIMULATOR", 42)]
+    for text, y0 in lines:
+        width = len(text) * 7 * 2 - 2
+        put_text(text, (W - width) // 2, y0, 2, chrome)
+    # italic shear: shift rows right as they go up
+    sheared = [[0] * W for _ in range(H)]
     for y in range(H):
+        sh = (H - y) // 6 - 4
         for x in range(W):
-            if px[y][x] and (y == 0 or px[y - 1][x] == 0):
-                out[y][x] = 5
+            v = px[y][x]
+            if v:
+                xx = x + sh
+                if 0 <= xx < W:
+                    sheared[y][xx] = v
+    px = sheared
+    out = [r[:] for r in px]
     for y in range(H):
         for x in range(W):
             if px[y][x]:
@@ -516,15 +534,26 @@ def render_logo():
                 xx, yy = x + 1, y + 2
                 if xx < W and yy < H and out[yy][xx] == 0:
                     out[yy][xx] = 7
-    # stitched seam under STITCH: dashed gold line with cross-stitches
-    sy = 54
-    width = len("STITCH") * cellw * scale - scale
-    sx0 = (W - width) // 2 - 6
-    for x in range(sx0, sx0 + width + 12):
-        if (x - sx0) % 8 < 5 and out[sy][x] == 0:
-            out[sy][x] = 8
-            if out[sy + 1][x] == 0:
-                out[sy + 1][x] = 7
+    # red pill
+    pw, ph = 104, 13
+    px0, py0 = (W - pw) // 2 + 10, 63
+    for y in range(ph):
+        for x in range(pw):
+            cx = min(x, pw - 1 - x)
+            cy = abs(y - (ph - 1) / 2)
+            # rounded ends
+            r = (ph - 1) / 2
+            if cx < r and (r - cx) ** 2 + cy ** 2 > r * r:
+                continue
+            edge = y == 0 or y == ph - 1 or ((r - cx) ** 2 + cy ** 2 > (r - 1.2) ** 2 and cx < r)
+            out[py0 + y][px0 + x] = 9 if edge else 8
+    label = "ANDOR EDITION"
+    lw = len(label) * 6 - 1
+    for ci, ch in enumerate(label):
+        for y, row in enumerate(FONT[ch]):
+            for x, c in enumerate(row):
+                if c == "#":
+                    out[py0 + 3 + y][px0 + (pw - lw) // 2 + ci * 6 + x] = 5
     return out
 
 
@@ -532,7 +561,7 @@ logo_px = render_logo()
 logo_tiles = [[[0] * 8 for _ in range(8)]]
 lidx = {pack_tile(logo_tiles[0]): 0}
 logo_map = []
-for ty in range(8):
+for ty in range(LOGO_ROWS):
     for tx in range(30):
         t = [logo_px[ty * 8 + y][tx * 8:tx * 8 + 8] for y in range(8)]
         k = pack_tile(t)
@@ -544,20 +573,21 @@ with open(os.path.join(BGD, "logo.bin"), "wb") as f:
     for t in logo_tiles:
         f.write(pack_tile(t))
 LOGO_PAL = [NAVY] * 16
-LOGO_PAL[1] = hexc("9cfcff")
-LOGO_PAL[2] = hexc("4cd8ff")
-LOGO_PAL[3] = hexc("6c90ff")
-LOGO_PAL[4] = hexc("9a60ff")
+LOGO_PAL[1] = hexc("ffffff")
+LOGO_PAL[2] = hexc("d8e0f0")
+LOGO_PAL[3] = hexc("a0b0d0")
+LOGO_PAL[4] = hexc("e8f0ff")
 LOGO_PAL[5] = WHITE
-LOGO_PAL[6] = hexc("1c1050")
-LOGO_PAL[7] = hexc("05061a")
-LOGO_PAL[8] = GOLD
+LOGO_PAL[6] = hexc("0c1236")
+LOGO_PAL[7] = hexc("03040e")
+LOGO_PAL[8] = hexc("e03028")
+LOGO_PAL[9] = hexc("8a1410")
 # a debug preview of the logo
-img = Image.new("RGB", (240, 64))
-for y in range(64):
+img = Image.new("RGB", (240, LOGO_ROWS * 8))
+for y in range(LOGO_ROWS * 8):
     for x in range(240):
         img.putpixel((x, y), LOGO_PAL[logo_px[y][x]])
-img.resize((480, 128), Image.NEAREST).save(os.path.join(ROOT, "tools", "preview_logo.png"))
+img.resize((480, LOGO_ROWS * 16), Image.NEAREST).save(os.path.join(ROOT, "tools", "preview_logo.png"))
 
 # ----------------------------------------------------------------- sprites
 TRANSPARENT = (0, 0, 0, 0)
@@ -1022,7 +1052,8 @@ rs.append(f"pub const BIG_CHARS: &[u8] = b\"{BIG_CHARS}\";\n")
 rs.append(f"pub const UI_TILE_COUNT: usize = {len(ui_tiles)};\n")
 rs.append(f"pub const FAR_MAP: [u16; 1024] = {far_map};\n")
 rs.append(f"pub const NEAR_MAP: [u16; 1024] = {near_map};\n")
-rs.append(f"pub const LOGO_MAP: [u16; 240] = {logo_map};\n")
+rs.append(f"pub const LOGO_ROWS: usize = {LOGO_ROWS};\n")
+rs.append(f"pub const LOGO_MAP: [u16; {LOGO_ROWS * 30}] = {logo_map};\n")
 rs.append(f"pub const ICON_NAMES: [&str; {len(ICONS)}] = {[k for k in ICONS]};\n".replace("'", '"'))
 with open(os.path.join(GEN, "gfx.rs"), "w") as f:
     f.write("".join(rs))
