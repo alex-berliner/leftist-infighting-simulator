@@ -8,11 +8,11 @@ use agb::{
 
 use super::*;
 use crate::engine::approx_dist;
-use thread::{dist2_point_seg, point_in_poly, C_FIELD, C_FLASH};
+use thread::{dist2_point_seg, point_in_poly, C_FLASH};
 
 const ARENA_L: i32 = 5;
 const ARENA_R: i32 = 235;
-const ARENA_T: i32 = 21;
+const ARENA_T: i32 = 27;
 const ARENA_B: i32 = 155;
 
 const DIAG: F = F::from_raw(181); // ~0.7071
@@ -59,9 +59,8 @@ impl Game {
         #[cfg(feature = "cheats")]
         {
             let d = crate::engine::timer3().wrapping_sub(t0) & 0xffff;
-            if d > 1000 {
-                agb::println!("slow flash/canvas: {}", d);
-            }
+            self.dbg_flash = d;
+            self.dbg_play = [0; 7];
         }
 
         if self.hitstop > 0 {
@@ -116,10 +115,7 @@ impl Game {
                 mark!(6);
                 #[cfg(feature = "cheats")]
                 {
-                    let total: u32 = tm.iter().sum();
-                    if total > 2000 {
-                        agb::println!("slow update: player {} spawn {} enemies {} bullets {} pickups {} effects {} field {}", tm[0], tm[1], tm[2], tm[3], tm[4], tm[5], tm[6]);
-                    }
+                    self.dbg_play = [tm[0], tm[1], tm[2], tm[3], tm[4], tm[5], tm[6]];
                 }
                 if self.p.hp <= 0 {
                     #[cfg(feature = "cheats")]
@@ -976,7 +972,7 @@ impl Game {
         self.rings.push(Ring { x: cx, y: cy, t: 0 });
 
         // flash fill happens next frame (spreads the cost; hidden by the hit-stop)
-        self.pending_fill = Some(poly.to_vec());
+        self.pending_fill = Some((poly.to_vec(), i32::MIN));
         self.hitstop = self.hitstop.max(2);
         self.flash_t = 19;
         if self.upg[U_FIELD] > 0 {
@@ -991,21 +987,36 @@ impl Game {
     }
 
     fn update_flash(&mut self, ctx: &mut Ctx) {
-        if let Some(poly) = self.pending_fill.take() {
-            self.canvas.clear();
-            self.canvas.fill_poly(&poly, C_FLASH);
+        // the flash fill wipes in over a few frames to stay within the frame budget
+        if let Some((poly, y)) = self.pending_fill.take() {
+            let start = if y == i32::MIN {
+                self.canvas.clear();
+                // the stitch cleared the thread; the canvas is now clean apart from the flash
+                self.thread.dirty = false;
+                poly.iter().map(|p| p.1).min().unwrap_or(0)
+            } else {
+                y
+            };
+            let end = start + 40;
+            self.canvas.fill_poly_rows(&poly, C_FLASH, start, end);
+            let ymax = poly.iter().map(|p| p.1).max().unwrap_or(0);
+            if end <= ymax {
+                self.pending_fill = Some((poly, end));
+                self.flash_t = self.flash_t.max(16);
+            }
         }
         if self.flash_t > 0 {
             self.flash_t -= 1;
             let c = flash_colour(self.flash_t, ctx.save.data.options.flashes);
             ctx.gfx.set_background_palette_colour(crate::assets::BGPAL_THREAD as usize, C_FLASH as usize, c);
-            if self.flash_t == 0 {
+            if self.flash_t == 0 && self.field.is_none() {
                 self.rebuild_canvas();
             }
-        } else if self.thread.dirty || (self.field.is_some() && !self.thread.erased.is_empty()) {
+        } else if self.thread.dirty {
             self.rebuild_canvas();
         } else {
-            self.thread.sync(&mut self.canvas);
+            // while a static field is showing (it lives in the flash pixels), defer erasing old thread
+            self.thread.sync(&mut self.canvas, self.field.is_some());
             let life = 240 + 60 * self.upg[U_FADE] as u32;
             self.thread.warn_oldest(&mut self.canvas, self.now, life);
         }
@@ -1014,21 +1025,20 @@ impl Game {
         let (c, g) = if on { (agb::display::Rgb15(0x7fff), agb::display::Rgb15(0x5d7f)) } else { (agb::display::Rgb15(0x3def), agb::display::Rgb15(0x1d4a)) };
         ctx.gfx.set_background_palette_colour(crate::assets::BGPAL_THREAD as usize, thread::C_WARN as usize, c);
         ctx.gfx.set_background_palette_colour(crate::assets::BGPAL_THREAD as usize, thread::C_WARN_GLOW as usize, g);
-        if self.field.is_some() {
-            // pulsing field colour
+        if self.field.is_some() && self.flash_t == 0 {
+            // the field is drawn with the flash pixels; pulse their colour
             let v = (self.now / 4) % 8;
             let lvl = if v < 4 { v } else { 7 - v } as u16;
             let c = agb::display::Rgb15(((2 + lvl) << 10) | ((6 + lvl * 2) << 5) | (3 + lvl));
-            ctx.gfx.set_background_palette_colour(crate::assets::BGPAL_THREAD as usize, C_FIELD as usize, c);
+            ctx.gfx.set_background_palette_colour(crate::assets::BGPAL_THREAD as usize, C_FLASH as usize, c);
         }
     }
 
     pub fn rebuild_canvas(&mut self) {
         self.canvas.clear();
-        if let Some((poly, _)) = &self.field {
-            let p = poly.clone();
-            self.canvas.fill_poly(&p, C_FIELD);
-        }
+        // a full rebuild wipes the field's pixels, so the field ends with it
+        self.field = None;
+        self.pending_fill = None;
         self.thread.redraw(&mut self.canvas);
     }
 
@@ -1182,10 +1192,15 @@ impl Game {
                 }
                 Kind::Spitter => {
                     let (ax, ay) = toward(dx, dy, num!(0.45) * speed_scale);
+                    let near_wall = e.x < F::new(ARENA_L + 20) || e.x > F::new(ARENA_R - 20) || e.y < F::new(ARENA_T + 20) || e.y > F::new(ARENA_B - 20);
                     let (wx, wy) = if dist > 96 {
                         (ax, ay)
-                    } else if dist < 64 {
+                    } else if dist < 64 && !near_wall {
                         (-ax, -ay)
+                    } else if dist < 40 && near_wall {
+                        // cornered: slip past the player toward open space
+                        let s = if e.seed & 1 == 0 { 1 } else { -1 };
+                        (-ay * s * 2, ax * s * 2)
                     } else {
                         let s = if e.seed & 1 == 0 { 1 } else { -1 };
                         (-ay * s, ax * s)
@@ -1251,7 +1266,7 @@ impl Game {
                 }
             }
             e.x = clampf(e.x + e.vx * slow_mul, ARENA_L - 2, ARENA_R + 2);
-            e.y = clampf(e.y + e.vy * slow_mul, ARENA_T - 2, ARENA_B + 2);
+            e.y = clampf(e.y + e.vy * slow_mul, ARENA_T, ARENA_B + 2);
 
             // thread burn (staggered)
             let r = edef(e.kind).radius;

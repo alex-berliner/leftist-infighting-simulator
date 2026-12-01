@@ -4,19 +4,30 @@ Usage: tools/botrun.py N [difficulty 0-2] [needle 0-3]"""
 import os, re, subprocess, sys, tempfile
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 n = int(sys.argv[1]); diff = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+needle = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+endless = len(sys.argv) > 4 and sys.argv[4] == 'endless'
 rom = os.path.join(root, 'game/target/thumbv4t-none-eabi/release/nova_stitch')
 res = []
 for i in range(n):
     sav = tempfile.mktemp(suffix='.sav')
     # unlock check: fresh save -> howto shown first
-    lines = ['wait 30', 'press START', 'wait %d' % (120 + i * 7), 'press START', 'wait 30', 'press A', 'wait 40', 'press START', 'wait 40']
+    lines = ['wait 30', 'press START', 'wait %d' % (120 + i * 7), 'press START', 'wait 30', 'press A', 'wait 40', 'press START', 'wait 40',
+             'hold SELECT', 'press L', 'release', 'wait 10']
+    if endless:
+        # back to the menu (endless now unlocked), pick ENDLESS
+        lines += ['press B', 'wait 60', 'press DOWN', 'press A', 'wait 60']
+    for _ in range(needle):
+        lines += ['press RIGHT', 'wait 4']
     # difficulty row: go down to row 1 and adjust
     lines += ['press DOWN', 'wait 4']
     for _ in range(diff - 1 if diff >= 1 else 0):
         lines += ['press RIGHT', 'wait 4']
     if diff == 0:
         lines += ['press LEFT', 'wait 4']
-    lines += ['press START', 'wait 90000']
+    lines += ['press START']
+    if 'god' in sys.argv:
+        lines += ['wait 200', 'hold SELECT', 'press R', 'release']
+    lines += ['wait 90000']
     scr = tempfile.mktemp(suffix='.txt'); open(scr, 'w').write('\n'.join(lines))
     r = subprocess.run([os.path.join(root, 'harness/target/release/gbarun'), rom, '--save', sav, '--script', scr], capture_output=True, text=True, timeout=900)
     out = r.stdout + r.stderr
@@ -32,6 +43,11 @@ for i in range(n):
     hb = sum(1 for h in hurts if h[2] == 'true')
     if crash:
         print(f'game {i}: CRASH {crash[0][0]} {crash[0][1][:120]}')
+        continue
+    if 'god' in sys.argv:
+        last_clear = max([int(c[0]) for c in cleared] or [0])
+        hits = len(re.findall(r'BOSS HIT', out))
+        print(f'game {i}: god soak reached wave {last_clear + 1}, boss hits {hits}, worst frame {worst}%, >100%: {over}')
         continue
     print(f'game {i}: cleared {len(cleared)} waves, hurts {len(hurts)} (boss {hb}), ' + (f'VICTORY' if victory else f'died wave {last[0]} (boss={last[3]}) t={int(last[1])//60}s score {last[2]}' if last else 'timeout') + f', worst frame {worst}%, >100%: {over} windows')
     os.unlink(sav); os.unlink(scr)

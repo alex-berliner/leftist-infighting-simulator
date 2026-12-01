@@ -137,8 +137,10 @@ pub struct Game {
     pub last_hud: (u32, u32, i32, u8, u32),
     pub perf_max: u32,
     pub god: bool,
+    pub dbg_flash: u32,
+    pub dbg_play: [u32; 7],
     pub spr_cache: render::SprCache,
-    pub pending_fill: Option<Vec<(i32, i32)>>,
+    pub pending_fill: Option<(Vec<(i32, i32)>, i32)>,
     pub bot_step: u32,
     pub bot_wait: u32,
     pub bot_t: u32,
@@ -223,6 +225,8 @@ impl Game {
             last_hud: (u32::MAX, 0, 0, 0, 0),
             perf_max: 0,
             god: false,
+            dbg_flash: 0,
+            dbg_play: [0; 7],
             spr_cache: render::SprCache::new(),
             pending_fill: None,
             bot_step: 0,
@@ -306,6 +310,15 @@ pub fn play(ctx: &mut Ctx, cfg: Config) -> Outcome {
         g.canvas.clear();
         let t7 = timer3();
         agb::println!("bench fill64 {} clear-after-fill {}", t6.wrapping_sub(t5) & 0xffff, t7.wrapping_sub(t6) & 0xffff);
+        let vp = g.canvas.tile_ptr(5);
+        let mut ram = alloc::vec![0u32; 8];
+        let a0 = timer3();
+        thread::bench_writes(vp, 1000);
+        let a1 = timer3();
+        thread::bench_writes(ram.as_mut_ptr(), 1000);
+        let a2 = timer3();
+        agb::println!("bench 1000 writes: vram {} ewram {}", a1.wrapping_sub(a0) & 0xffff, a2.wrapping_sub(a1) & 0xffff);
+        g.canvas.clear();
         agb::println!("bench(ticks of 64cyc): core100 {} glow100 {} dotted100 {} clear {} plot x100 {}", t1.wrapping_sub(t0) & 0xffff, t2.wrapping_sub(t1) & 0xffff, t3.wrapping_sub(t2) & 0xffff, t4.wrapping_sub(t3) & 0xffff, t5.wrapping_sub(t4) & 0xffff);
         g.canvas.clear();
     }

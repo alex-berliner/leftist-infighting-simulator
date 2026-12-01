@@ -161,6 +161,9 @@ impl Game {
             let st = ctx.perf_start;
             let d = |a: u32| (a.wrapping_sub(st)) & 0xffff;
             let total = d(m4);
+            if total > 4389 {
+                agb::println!("OVER {}%: upd {} [flash {} play {:?}] hud {} spr {} audio {} | phase {} en {} bul {} haz {} spk {} pop {} hs {} fl {}", total * 100 / 4389, d(ctx.perf_upd) * 100 / 4389, self.dbg_flash * 100 / 4389, self.dbg_play.map(|v| v * 100 / 4389), (d(m1) - d(m0)) * 100 / 4389, (d(m3) - d(m2)) * 100 / 4389, (d(m4) - d(m3)) * 100 / 4389, self.phase as u8, self.enemies.len(), self.bullets.len(), self.hazards.len(), self.sparks.len(), self.popups.len(), self.hitstop, self.flash_t);
+            }
             if total > self.perf_max {
                 self.perf_max = total;
                 self.perf_marks = [d(ctx.perf_upd), d(m0), d(m1), d(m2), d(m3), d(m4)];
@@ -362,7 +365,7 @@ impl Game {
         // Compose the HUD into a buffer, then write only changed cells.
         let mut buf = [(SOLID_BASE + 6, PAL_WHITE); 90];
         for x in 0..30 {
-            buf[60 + x] = (SOLID_BASE + 15, PAL_WHITE);
+            buf[60 + x] = (T_HUDLINE, PAL_CYAN);
         }
         let mut put = |x: i32, y: i32, t: u16, p: u8| {
             if (0..30).contains(&x) && (0..3).contains(&y) {

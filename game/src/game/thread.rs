@@ -226,6 +226,11 @@ impl Canvas {
 
     /// Scanline polygon fill.
     pub fn fill_poly(&mut self, pts: &[(i32, i32)], c: u32) {
+        self.fill_poly_rows(pts, c, i32::MIN, i32::MAX);
+    }
+
+    /// Fill only scanlines in [y0, y1).
+    pub fn fill_poly_rows(&mut self, pts: &[(i32, i32)], c: u32, y0: i32, y1: i32) {
         if pts.len() < 3 || pts.len() > 48 {
             return;
         }
@@ -244,21 +249,21 @@ impl Canvas {
             edges[ne] = (y0, y1, (x0 << 16) + (1 << 15), slope);
             ne += 1;
         }
-        fill_edges(&self.ptrs, &mut self.dirty, &edges[..ne], c);
+        fill_edges(&self.ptrs, &mut self.dirty, &edges[..ne], c, y0, y1);
     }
 }
 
 #[unsafe(link_section = ".iwram")]
 #[instruction_set(arm::a32)]
-fn fill_edges(ptrs: &[*mut u32; CANVAS_TILES], dirty: &mut [u32; 17], edges: &[(i32, i32, i32, i32)], c: u32) {
+fn fill_edges(ptrs: &[*mut u32; CANVAS_TILES], dirty: &mut [u32; 17], edges: &[(i32, i32, i32, i32)], c: u32, y0: i32, y1: i32) {
     let mut ymin = i32::MAX;
     let mut ymax = i32::MIN;
     for e in edges {
         ymin = ymin.min(e.0);
         ymax = ymax.max(e.1);
     }
-    let ymin = ymin.max(TOP);
-    let ymax = ymax.min(160);
+    let ymin = ymin.max(TOP).max(y0);
+    let ymax = ymax.min(160).min(y1);
     let word = c * 0x1111_1111;
     let mut xs = [0i32; 48];
     let mut y = ymin;
@@ -521,11 +526,11 @@ impl Thread {
     }
 
     /// Apply incremental changes: draw new connectors, erase removed edges and repair neighbours.
-    pub fn sync(&mut self, canvas: &mut Canvas) {
+    pub fn sync(&mut self, canvas: &mut Canvas, defer_erase: bool) {
         for (a, b) in core::mem::take(&mut self.pending_conn) {
             canvas.dotted(a.0, a.1, b.0, b.1, C_CONN);
         }
-        if self.erased.is_empty() {
+        if self.erased.is_empty() || defer_erase {
             return;
         }
         let erased = core::mem::take(&mut self.erased);
@@ -616,5 +621,21 @@ impl Thread {
             }
         }
         self.dirty = false;
+    }
+}
+
+#[cfg(feature = "cheats")]
+#[unsafe(link_section = ".iwram")]
+#[instruction_set(arm::a32)]
+pub fn bench_writes(p: *mut u32, n: u32) {
+    for i in 0..n {
+        unsafe { p.add((i & 7) as usize).write_volatile(i) };
+    }
+}
+
+#[cfg(feature = "cheats")]
+impl Canvas {
+    pub fn tile_ptr(&self, i: usize) -> *mut u32 {
+        self.ptrs[i]
     }
 }

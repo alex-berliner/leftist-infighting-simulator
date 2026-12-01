@@ -340,6 +340,12 @@ fn select(ctx: &mut Ctx, mode: usize) -> Scene {
             ctx.audio.play(Sfx::MenuMove);
             dirty = true;
         }
+        #[cfg(feature = "cheats")]
+        if ctx.input.is_pressed(Button::Select) && ctx.pressed(Button::L) {
+            ctx.save.data.needles = 15;
+            ctx.save.data.cleared_run = true;
+            dirty = true;
+        }
         if ctx.back() {
             ctx.audio.play(Sfx::MenuBack);
             fade_out_wait(ctx, &mut text, None);
