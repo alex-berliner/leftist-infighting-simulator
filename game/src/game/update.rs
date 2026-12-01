@@ -132,6 +132,9 @@ impl Game {
                 self.update_player(ctx, true);
                 self.update_pickups(ctx);
                 self.update_effects();
+                if self.phase_t >= 30 && self.phase_t < 110 && ctx.pressed(Button::Start) {
+                    self.phase_t = 110;
+                }
                 if self.phase_t >= 110 {
                     let run_done = !self.is_endless() && self.wave >= RUN_WAVES;
                     if run_done {
@@ -179,8 +182,8 @@ impl Game {
                 }
                 if self.phase_t == 150 {
                     self.hud.clear_rect(0, 3, 30, 17);
-                    let line = Line { portrait: P_DEDRA, name: name14(b"DEDRA MEERO"), text: DEATH_LINE };
-                    self.start_talk(alloc::vec![line], TalkNext::Finish);
+                    let lines = self.death_talk();
+                    self.start_talk(lines, TalkNext::Finish);
                 }
             }
             Phase::Victory => {
@@ -203,6 +206,9 @@ impl Game {
 
     // ------------------------------------------------------------------- talk
     fn update_talk(&mut self, ctx: &mut Ctx) {
+        if self.talk[self.talk_i].codec && self.talk_i == 0 && (self.phase_t == 1 || self.phase_t == 9) {
+            ctx.audio.play(Sfx::Beep);
+        }
         let len = self.talk[self.talk_i].text.len();
         if self.talk_shown < len {
             self.talk_shown = (self.talk_shown + 2).min(len);
@@ -229,6 +235,7 @@ impl Game {
 
     fn end_talk(&mut self, ctx: &mut Ctx) {
         self.hud.clear_rect(0, 3, 30, 17);
+        self.talk_drawn = usize::MAX;
         self.phase_t = 0;
         match self.talk_next {
             TalkNext::WaveIntro => {
@@ -408,8 +415,8 @@ impl Game {
         self.hazards.clear();
         self.draw_wave_clear();
         if self.is_boss_wave() {
-            let line = self.rival_line(self.wave_sector_k(), true);
-            self.start_talk(alloc::vec![line], TalkNext::ResumeClear);
+            let lines = self.boss_defeat_talk();
+            self.start_talk(lines, TalkNext::ResumeClear);
         }
         if self.sector_for_wave(self.wave + 1) >= 2 && !self.is_endless() {
             self.achieve(ctx, ACH_SECTOR3);

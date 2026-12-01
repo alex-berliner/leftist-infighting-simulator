@@ -20,6 +20,8 @@ for i in range(n):
         lines += ['press RIGHT', 'wait 4']
     # choose the cell (A), then difficulty (LEFT/RIGHT from Standard), then start (A)
     lines += ['press A', 'wait 6']
+    if needle == 8:  # custom cell: confirm name, then style
+        lines += ['press A', 'wait 6', 'press A', 'wait 6']
     for _ in range(diff - 1 if diff >= 1 else 0):
         lines += ['press RIGHT', 'wait 4']
     if diff == 0:

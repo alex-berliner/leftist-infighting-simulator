@@ -503,7 +503,7 @@ def render_logo():
         return [1, 1, 2, 3, 4, 2][min(k, 5)]
 
     # byline
-    put_text("SAW GERRERA'S", 30, 1, 1, lambda a, b: 5, bold=False)
+    put_text("SAW GERRERA'S", 30, 2, 1, lambda a, b: 5, bold=False)
     # title lines (scale 2, bold)
     lines = [("LEFTIST", 10), ("INFIGHTING", 26), ("SIMULATOR", 42)]
     for text, y0 in lines:

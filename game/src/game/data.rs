@@ -36,12 +36,12 @@ pub const UPGRADES: [UpgradeDef; NUM_UPGRADES] = [
     UpgradeDef { name: "HOT THREAD", l1: "THREAD BURNS FOES", l2: "TWICE AS FAST.", max: 2, icon: 3 },
     UpgradeDef { name: "STATIC FIELD", l1: "STITCHES LEAVE A", l2: "DAMAGING FIELD.", max: 2, icon: 4 },
     UpgradeDef { name: "SPARE PULSE", l1: "+1 PULSE CHARGE", l2: "AND REFILL PULSES.", max: 2, icon: 5 },
-    UpgradeDef { name: "LODESTAR", l1: "PICKUPS ARE DRAWN", l2: "TOWARD YOU.", max: 1, icon: 6 },
+    UpgradeDef { name: "OUTREACH", l1: "PICKUPS ARE DRAWN", l2: "TOWARD YOU.", max: 1, icon: 6 },
     UpgradeDef { name: "RICOCHET", l1: "DASHES BOUNCE OFF", l2: "THE ARENA WALLS.", max: 1, icon: 7 },
     UpgradeDef { name: "KEEN POINT", l1: "+1 DASH DAMAGE.", l2: "PIERCE ARMOUR.", max: 2, icon: 8 },
     UpgradeDef { name: "GRAND STITCH", l1: "+2 DAMAGE TO ALL", l2: "STITCHED FOES.", max: 2, icon: 9 },
     UpgradeDef { name: "SLOW FADE", l1: "THREAD LASTS ONE", l2: "SECOND LONGER.", max: 3, icon: 10 },
-    UpgradeDef { name: "STARHEART", l1: "+1 MAX HEART AND", l2: "HEAL FULLY.", max: 2, icon: 11 },
+    UpgradeDef { name: "SOLIDARITY", l1: "+1 MAX HEART AND", l2: "HEAL FULLY.", max: 2, icon: 11 },
     UpgradeDef { name: "CHAIN LINK", l1: "STITCHING RESETS", l2: "YOUR DASH.", max: 1, icon: 12 },
     UpgradeDef { name: "AFTERGLOW", l1: "LONGER SAFETY", l2: "AFTER A HIT.", max: 2, icon: 13 },
     UpgradeDef { name: "STEADY HAND", l1: "COMBO DECAYS", l2: "MORE SLOWLY.", max: 2, icon: 14 },
@@ -103,10 +103,10 @@ pub struct NeedleDef {
 }
 
 pub const NEEDLES: [NeedleDef; 4] = [
-    NeedleDef { name: "LUMEN", desc1: "BALANCED, TRUE.", desc2: "THE FIRST ONE.", unlock: "", speed: 384, dash_len: 64, dash_cd: 20, hearts: 0, dash_dmg: 1, charges: 1, pierce: false },
-    NeedleDef { name: "SWIFT", desc1: "FAST, FAR DASH.", desc2: "ONE HEART LESS.", unlock: "REACH SECTOR 2", speed: 480, dash_len: 76, dash_cd: 16, hearts: -1, dash_dmg: 1, charges: 1, pierce: false },
-    NeedleDef { name: "HEAVY", desc1: "BREAKS ARMOUR.", desc2: "SLOW RECOVERY.", unlock: "UNTIE 3 KNOTS", speed: 336, dash_len: 64, dash_cd: 28, hearts: 0, dash_dmg: 2, charges: 1, pierce: true },
-    NeedleDef { name: "TWIN", desc1: "DOUBLE DASH.", desc2: "LONG RECHARGE.", unlock: "CLEAR A RUN", speed: 384, dash_len: 46, dash_cd: 34, hearts: 0, dash_dmg: 1, charges: 2, pierce: false },
+    NeedleDef { name: "STEADY", desc1: "BALANCED.", desc2: "NO SURPRISES.", unlock: "", speed: 384, dash_len: 64, dash_cd: 20, hearts: 0, dash_dmg: 1, charges: 1, pierce: false },
+    NeedleDef { name: "SWIFT", desc1: "FAST, FAR DASH.", desc2: "ONE HEART LESS.", unlock: "", speed: 480, dash_len: 76, dash_cd: 16, hearts: -1, dash_dmg: 1, charges: 1, pierce: false },
+    NeedleDef { name: "HEAVY", desc1: "BREAKS ARMOUR.", desc2: "SLOW RECOVERY.", unlock: "", speed: 336, dash_len: 64, dash_cd: 28, hearts: 0, dash_dmg: 2, charges: 1, pierce: true },
+    NeedleDef { name: "TWIN", desc1: "DOUBLE DASH.", desc2: "LONG RECHARGE.", unlock: "", speed: 384, dash_len: 46, dash_cd: 34, hearts: 0, dash_dmg: 1, charges: 2, pierce: false },
 ];
 
 pub const DIFFICULTIES: [(&str, &str, i32); 3] = [
@@ -149,6 +149,7 @@ pub struct CellDef {
     pub intro: [&'static str; 2],
     pub taunt: &'static str,
     pub retort: &'static str,
+    pub retort2: &'static str,
     pub defeat: &'static str,
 }
 
@@ -161,6 +162,7 @@ pub const CELLS: [CellDef; 9] = [
         intro: ["THE EMPIRE IS THE ENEMY. SO IS EVERY CELL THAT ISN'T US.", "I WILL FIGHT THEM ALL. I HAVE THE TIME."],
         taunt: "YOU ARE NOT REBELS. YOU ARE TOURISTS. LEAVE MY ROCK.",
         retort: "SAW GERRERA WILL NOT BE LECTURED. ON ANYTHING.",
+        retort2: "I HAVE BEEN BETRAYED BY BETTER CELLS THAN YOURS.",
         defeat: "FINE. I WILL FOLLOW YOU. UNTIL I DON'T.",
     },
     CellDef {
@@ -168,7 +170,8 @@ pub const CELLS: [CellDef; 9] = [
         motto: "EVERYONE IS EXPENDABLE.", perk: "SWIFT. QUICK RECOVERY", style: 1, hearts: 0, start_upgrade: Some(U_QUICK),
         intro: ["I BURN MY LIFE TO MAKE A SUNRISE I'LL NEVER SEE.", "THE OTHER CELLS WON'T LISTEN. MAKE THEM."],
         taunt: "I SACRIFICED YOU WEEKS AGO. YOU JUST DON'T KNOW IT YET.",
-        retort: "CALM. CONTROLLED. NOW STRIKE.",
+        retort: "SACRIFICE THEM. ALSO, ACCEPTABLY, US.",
+        retort2: "I HAVE A GALLERY TO RUN. MAKE THIS QUICK.",
         defeat: "...I CAN WORK WITH THIS. AND AROUND IT.",
     },
     CellDef {
@@ -177,6 +180,7 @@ pub const CELLS: [CellDef; 9] = [
         intro: ["WE NEED A UNITED REBELLION. AND A BUDGET.", "SOME CELLS WILL REQUIRE... PERSUADING."],
         taunt: "I'M SURE WE CAN DISCUSS THIS. AFTER I DEFUND YOU.",
         retort: "I MOVE THAT WE CRUSH THEM. ALL IN FAVOUR?",
+        retort2: "MOTION CARRIED. GENTLY. THEN VIOLENTLY.",
         defeat: "I'LL TELL THE SENATE IT WAS MY IDEA.",
     },
     CellDef {
@@ -185,6 +189,7 @@ pub const CELLS: [CellDef; 9] = [
         intro: ["SPELLHAUS IS OURS TO HIT.", "NOBODY ELSE GETS THE CREDIT. NOBODY."],
         taunt: "SPELLHAUS IS MY OPERATION. GET YOUR OWN POWER STATION.",
         retort: "FORTY OF MY BEST WILL SETTLE THIS.",
+        retort2: "WE STILL HAVE THIRTY-NINE. PROBABLY.",
         defeat: "SPELLHAUS WAS PROBABLY A TRAP ANYWAY.",
     },
     CellDef {
@@ -193,30 +198,34 @@ pub const CELLS: [CellDef; 9] = [
         intro: ["ALDHANI PROVED CELLS CAN WORK TOGETHER.", "ONCE. FOR ONE AFTERNOON."],
         taunt: "WE PLANNED FOR MONTHS. YOU PLANNED NOTHING.",
         retort: "STICK TO THE PLAN. THE PLAN IS HIT THEM.",
+        retort2: "NEW PLAN. SAME AS THE OLD PLAN. HIT THEM.",
         defeat: "OKAY. BUT CINTA GETS TO HATE YOU.",
     },
     CellDef {
         name: "FERRIX", leader: "BIX CALEEN", short: "CALEEN", portrait: P_BIX, home: "FERRIX",
         motto: "RING THE BELL.", perk: "BALANCED. EXTRA PULSE", style: 0, hearts: 0, start_upgrade: Some(U_PULSE),
         intro: ["FERRIX STANDS. THE BELL RINGS FOR EVERYONE.", "IF THE OTHER CELLS COMPLAIN, BANG LOUDER."],
-        taunt: "FERRIX DOESN'T TAKE ORDERS FROM OFFWORLDERS.",
+        taunt: "FERRIX DOESN'T TAKE ORDERS. ASK PRE-MOR.",
         retort: "RING THE BELL. LET THEM HEAR IT.",
+        retort2: "WE BURIED MAARVA LOUDER THAN THIS.",
         defeat: "FERRIX WILL REMEMBER THIS. LOUDLY.",
     },
     CellDef {
         name: "GHORMAN FRONT", leader: "CARRO RYLANZ", short: "RYLANZ", portrait: P_CARRO, home: "GHORMAN",
         motto: "A FRONT, NOT A COMMITTEE.", perk: "LOOPS LEAVE A FIELD", style: 0, hearts: 0, start_upgrade: Some(U_FIELD),
         intro: ["GHORMAN WILL NOT KNEEL.", "NOT TO THE EMPIRE. NOT TO SAW. NOT TO ANYONE."],
-        taunt: "WE HAVE A FRONT. YOU HAVE A COMMITTEE.",
+        taunt: "THE FRONT HAS MET. YOU ARE DENOUNCED. UNANIMOUSLY.",
         retort: "THEN WE STITCH THEM INTO THE FRONT. BY FORCE.",
+        retort2: "A FRONT, NOT A COMMITTEE. VOTE ON THAT.",
         defeat: "THE FRONT ACCEPTS YOUR MOTION. WITH AMENDMENTS.",
     },
     CellDef {
         name: "NARKINA 5", leader: "KINO LOY", short: "LOY", portrait: P_KINO, home: "NARKINA 5",
         motto: "ONE WAY OUT.", perk: "+1 HEART. AFTERGLOW", style: 0, hearts: 1, start_upgrade: Some(U_GLOW),
-        intro: ["ONE WAY OUT.", "EVERY OTHER CELL IS STANDING IN IT."],
+        intro: ["I WAS A MODEL PRISONER. NOW I'M A MODEL REVOLUTIONARY.", "EVERY OTHER CELL IS STANDING IN THE WAY OUT."],
         taunt: "I KNOW HOW TO RUN A FLOOR. YOU'RE OFF SHIFT.",
-        retort: "ONE WAY OUT. THROUGH THEM.",
+        retort: "WE BROKE OUT WITH NO PLAN. WE CAN BREAK YOU.",
+        retort2: "I KNOW EXACTLY HOW MANY OF YOU ARE LEFT. ME.",
         defeat: "...ONE WAY OUT. YOURS, APPARENTLY.",
     },
     CellDef {
@@ -225,6 +234,7 @@ pub const CELLS: [CellDef; 9] = [
         intro: ["OUR CELL HAS ONE MEMBER AND ZERO ALLIES.", "THE OTHER EIGHT CELLS ARE ALL SELLOUTS. LET'S GO."],
         taunt: "",
         retort: "OUR MANIFESTO IS 400 PAGES. YOU WILL ALL READ IT.",
+        retort2: "WE SPLIT FROM YOU BEFORE IT WAS COOL.",
         defeat: "",
     },
 ];

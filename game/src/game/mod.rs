@@ -3,6 +3,7 @@ pub mod data;
 pub mod entities;
 pub mod thread;
 mod render;
+mod story;
 mod update;
 
 use alloc::vec::Vec;
@@ -74,11 +75,15 @@ pub enum TalkNext {
     Finish,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Line {
     pub portrait: u8,
     pub name: [u8; 14],
-    pub text: &'static str,
+    pub text: alloc::borrow::Cow<'static, str>,
+    /// Shown as a full-screen codec call rather than the in-arena box.
+    pub codec: bool,
+    /// Spoken by your side (right-hand codec portrait).
+    pub right: bool,
 }
 
 pub fn name14(s: &[u8]) -> [u8; 14] {
@@ -165,6 +170,7 @@ pub struct Game {
     pub perf_max: u32,
     pub god: bool,
     pub rivals: [usize; 3],
+    pub dossier: story::Dossier,
     pub custom_name: [u8; 12],
     pub talk: Vec<Line>,
     pub talk_i: usize,
@@ -175,7 +181,8 @@ pub struct Game {
     pub talk_painted: usize,
     pub rebuild_stage: u8,
     pub rebuild_edge: usize,
-    pub talk_rows: [(usize, usize); 3],
+    pub talk_rows: [(usize, usize); 4],
+    pub talk_codec_drawn: bool,
     pub dbg_flash: u32,
     pub dbg_stitch: [u32; 5],
     pub dbg_play: [u32; 7],
@@ -267,6 +274,7 @@ impl Game {
             perf_max: 0,
             god: false,
             rivals: [0, 1, 2],
+            dossier: story::Dossier::default(),
             custom_name: [b' '; 12],
             talk: Vec::new(),
             talk_i: 0,
@@ -277,7 +285,8 @@ impl Game {
             talk_painted: 0,
             rebuild_stage: 0,
             rebuild_edge: 0,
-            talk_rows: [(0, 0); 3],
+            talk_rows: [(0, 0); 4],
+            talk_codec_drawn: false,
             dbg_flash: 0,
             dbg_stitch: [0; 5],
             dbg_play: [0; 7],
@@ -291,6 +300,7 @@ impl Game {
         };
         g.hud.clear();
         g.custom_name = save.custom_name;
+        g.dossier = story::Dossier::from_save(save);
         // three rival cells for this run (never your own), then the ISB
         let mut pool: Vec<usize> = (0..CUSTOM_CELL).filter(|&c| c != cfg.cell).collect();
         for k in 0..3 {
@@ -333,23 +343,6 @@ impl Game {
         }
     }
 
-    fn me_line(&self, text: &'static str) -> Line {
-        let c = &CELLS[self.cfg.cell];
-        let name = if self.cfg.cell == CUSTOM_CELL { self.custom_name_trim() } else { name14(c.leader.as_bytes()) };
-        Line { portrait: c.portrait, name, text }
-    }
-
-    fn custom_name_trim(&self) -> [u8; 14] {
-        name14(&self.custom_name)
-    }
-
-    fn rival_line(&self, k: u32, defeat: bool) -> Line {
-        match self.sector_rival(k) {
-            Some(c) => Line { portrait: CELLS[c].portrait, name: name14(CELLS[c].leader.as_bytes()), text: if defeat { CELLS[c].defeat } else { CELLS[c].taunt } },
-            None => Line { portrait: P_DEDRA, name: name14(b"DEDRA MEERO"), text: if defeat { ISB_DEFEAT } else { ISB_TAUNT } },
-        }
-    }
-
     pub fn start_talk(&mut self, lines: Vec<Line>, next: TalkNext) {
         if lines.is_empty() {
             return;
@@ -365,28 +358,6 @@ impl Game {
         self.phase_t = 0;
     }
 
-    /// Lines shown when a new sector begins: your intro on the first, the rival's taunt and your retort.
-    pub fn sector_talk(&self) -> Vec<Line> {
-        let mut v = Vec::new();
-        if self.wave == 1 {
-            let c = &CELLS[self.cfg.cell];
-            v.push(self.me_line(c.intro[0]));
-            v.push(self.me_line(c.intro[1]));
-        }
-        v.push(self.rival_line(self.wave_sector_k(), false));
-        v.push(self.me_line(CELLS[self.cfg.cell].retort));
-        v
-    }
-
-    pub fn ending_talk(&self) -> Vec<Line> {
-        let quitter = if self.cfg.cell == 0 { (P_LUTHEN, "LUTHEN RAEL") } else { (P_SAW, "SAW GERRERA") };
-        alloc::vec![
-            self.me_line("EVERY CELL. ONE REBELLION. WE ACTUALLY DID IT."),
-            Line { portrait: P_SYRIL, name: name14(b"SYRIL KARN"), text: "ISB NOTE: THE REBELS AGREE ON ONE THING. THEY HATE EACH OTHER." },
-            self.me_line("...WAIT. WHO CALLED A VOTE ON THE NAME?"),
-            Line { portrait: quitter.0, name: name14(quitter.1.as_bytes()), text: "I DID. I AM LEAVING. I AM STARTING MY OWN CELL." },
-        ]
-    }
 
     pub fn is_endless(&self) -> bool {
         self.cfg.mode == MODE_ENDLESS
@@ -607,8 +578,8 @@ impl Game {
         }
         self.redraw_phase_text();
         self.hud_dirty = true;
-        if self.wave % 5 == 1 {
-            let lines = self.sector_talk();
+        let lines = self.wave_story();
+        if !lines.is_empty() {
             self.start_talk(lines, TalkNext::WaveIntro);
         }
     }

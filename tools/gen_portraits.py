@@ -250,6 +250,8 @@ CHARS = [
     dict(skin="000000", style="hood", cloth="2c3048", clothes="plain"),
     # 10 Syril Karn: pale, neat brown side part, grey tunic
     dict(skin="f0cdb8", hair="6a4a30", style="short", cloth="8a8e96", clothes="plain", narrow=True),
+    # 11 Kleya Marki: fair, long dark-auburn hair, dark green coat with high collar
+    dict(skin="eec2a4", hair="5a2a1c", style="bob", cloth="2e4a3a", clothes="collar", narrow=True),
 ]
 
 frames = []
@@ -259,7 +261,7 @@ for c in CHARS:
 
 # Share palettes: quantize groups of portraits to 15 colours each so the sprite
 # palette optimiser can pack them into three 16-colour palettes.
-GROUPS = [[0, 3, 5, 6], [1, 2, 4, 8], [7, 9, 10]]
+GROUPS = [[0, 3, 5, 6], [1, 2, 4, 8], [7, 9, 10, 11]]
 for g in GROUPS:
     idx = [i * 2 + k for i in g for k in (0, 1)]
     sheet = Image.new("RGB", (32 * len(idx), 32), (0, 0, 0))

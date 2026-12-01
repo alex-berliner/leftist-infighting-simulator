@@ -10,9 +10,12 @@ Star Wars, Andor and all related characters belong to Lucasfilm. This is an unof
 
 ## Story
 
-- **Eight cells:** Saw Gerrera's Partisans, Luthen Rael's Network, Mon Mothma's Senate Bloc, Anto Kreegyr's cell, Vel Sartha's Aldhani crew, Bix Caleen's Ferrix, Carro Rylanz's Ghorman Front, and Kino Loy's Narkina 5. Each has its own dash style and a starting perk.
+**Operation: Solidarity.** The rebellion's eight cells spend more ammunition on each other than on the Empire. Your handler, Kleya, relays orders from the mysterious **Axis**: bring every cell into line, by stitching them in if you have to.
+
+- **Eight cells:** Saw Gerrera's Partisans, Luthen Rael's Network, Mon Mothma's Senate Bloc, Anto Kreegyr's cell, Vel Sartha's Aldhani crew, Bix Caleen's Ferrix, Carro Rylanz's Ghorman Front, and Kino Loy's Narkina 5. Each has its own dash style, starting perk and voice.
 - **Start your own:** name your cell and pick its style.
-- **Each run:** three rival cells (one per sector, chosen at random), each led into battle by its leader, then Dedra Meero and the ISB. Portrait dialogue opens each sector, ends each boss fight, and wraps up the ending.
+- **Codec calls:** full-screen two-portrait transmissions open each sector and break up the middle of it, with in-arena taunts and retorts in between.
+- **A mystery in four sectors:** three rival cells (drawn at random each run, each led into battle by its leader), then the ISB. Every beaten leader gives up a clue about who has been feeding the cells lies, and the answers are not comforting. Syril Karn keeps cutting in on your frequency. Dedra Meero has read your file. Your save file.
 - **The opposition:** Hecklers, Hardliners (armoured), Pamphleteers (fire denunciations), Splinter Groups (split when beaten), Saboteurs (cut your thread), Agitators (leave a trail of outrage).
 
 ## Controls
@@ -78,7 +81,8 @@ game/src/audio.rs       SFX + XM music with volume control
 game/src/save.rs        SRAM save data, achievements
 game/src/scenes.rs      title, menus, select, results, records, options, credits, how-to
 game/src/game/          the arena: thread canvas, stitching, enemies, bosses, waves, HUD, dialogue
-game/src/game/data.rs   cells, story script, upgrades, enemy data
+game/src/game/data.rs   cells, taunts, upgrades, enemy data
+game/src/game/story.rs  codec calls, clues, twists, ending
 tools/                  asset generators and build scripts
 DESIGN.md               original design document
 ```

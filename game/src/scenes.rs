@@ -580,7 +580,6 @@ fn results(ctx: &mut Ctx, r: RunResult, cfg: Config) -> Scene {
             new_ach |= 1 << a;
         }
     };
-    let new_needle: Option<usize> = None;
     if r.cleared {
         ctx.save.data.cleared_run = true;
         unlock_ach(ctx, ACH_CLEAR);
@@ -668,7 +667,7 @@ fn results(ctx: &mut Ctx, r: RunResult, cfg: Config) -> Scene {
         if dirty {
             dirty = false;
             text.clear();
-            text.big_center(1, if r.cleared { "UNITED!" } else { "RESULTS" }, if r.cleared { PAL_GOLD } else { PAL_CYAN });
+            text.big_center(1, if r.cleared { "UNITED!" } else { "DIVIDED" }, if r.cleared { PAL_GOLD } else { PAL_CYAN });
             text.panel(3, 4, 24, 9, PAL_WHITE);
             text.opaque = true;
             text.print(5, 5, "SCORE", PAL_WHITE);
@@ -707,11 +706,6 @@ fn results(ctx: &mut Ctx, r: RunResult, cfg: Config) -> Scene {
                     let mut s = SBuf::new();
                     s.s("RECORD SAVED!");
                     lines.push((s, PAL_GOLD));
-                }
-                if let Some(n) = new_needle {
-                    let mut s = SBuf::new();
-                    s.s("NEW NEEDLE: ").s(NEEDLES[n].name);
-                    lines.push((s, PAL_LIME));
                 }
                 for i in 0..12 {
                     if new_ach & (1 << i) != 0 {
@@ -815,7 +809,7 @@ fn records(ctx: &mut Ctx) -> Scene {
                     let st = ctx.save.data.stats;
                     let rows: [(&str, u32); 8] = [
                         ("RUNS STARTED", st.runs),
-                        ("FOES UNRAVELLED", st.kills),
+                        ("RIVALS STITCHED", st.kills),
                         ("LOOPS STITCHED", st.stitches),
                         ("BEST STITCH", st.best_stitch),
                         ("LEADERS BEATEN", st.knots),
@@ -1029,10 +1023,11 @@ fn credits(ctx: &mut Ctx) -> Scene {
         }
         let t = ctx.frame;
         present(ctx, &mut text, None, |frame| {
-            // a needle drifting across
-            let x = ((t / 2) % 300) as i32 - 30;
-            let m = AffineMatrixObject::new(AffineMatrix::from_rotation(F::new(0)));
-            ObjectAffine::new(a::NEEDLE.sprite(0), m, AffineMode::Affine).set_pos((x, 140)).set_priority(Priority::P1).show(frame);
+            // the cast walks past, one at a time
+            let who = ((t / 300) % 12) as usize;
+            let x = ((t % 300) as i32) - 32;
+            let f = who * 2 + ((t / 8) % 2) as usize;
+            Object::new(a::PORTRAITS.sprite(f)).set_pos((x, 124)).set_priority(Priority::P1).show(frame);
         });
     }
 }

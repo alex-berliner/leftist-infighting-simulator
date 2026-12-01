@@ -2,7 +2,7 @@
 use agb::save::{SaveSlotManager, Slot};
 use serde::{Deserialize, Serialize};
 
-pub const SAVE_MAGIC: [u8; 32] = *b"leftist-infighting-sim-v3_______";
+pub const SAVE_MAGIC: [u8; 32] = *b"leftist-infighting-sim-v4_______";
 
 pub const MODE_RUN: usize = 0;
 pub const MODE_ENDLESS: usize = 1;
@@ -76,9 +76,9 @@ impl Default for SaveData {
             last_initials: *b"AAA",
             last_needle: 0,
             last_difficulty: 1,
-            daily_code: *b"STAR",
+            daily_code: *b"BELL",
             seed_bests: [([0; 4], 0); 8],
-            custom_name: *b"PEOPLES CELL",
+            custom_name: *b"SPLITTERS   ",
             custom_style: 0,
             last_cell: 0,
             cells_played: 0,
@@ -152,16 +152,16 @@ impl SaveSys {
 
 pub const ACHIEVEMENTS: [(&str, &str); 12] = [
     ("FIRST STITCH", "CLOSE YOUR FIRST LOOP"),
-    ("CAT'S CRADLE", "STITCH 5 FOES AT ONCE"),
-    ("GRAND WEAVE", "STITCH 8 FOES AT ONCE"),
+    ("COALITION", "STITCH 5 RIVALS AT ONCE"),
+    ("POPULAR FRONT", "STITCH 8 RIVALS AT ONCE"),
     ("UNITED FRONT", "DEFEAT A RIVAL LEADER"),
     ("FLAWLESS", "BEAT A LEADER UNHARMED"),
-    ("STARGAZER", "REACH SECTOR 3"),
+    ("DEEP COVER", "REACH SECTOR 3"),
     ("ONE REBELLION", "CLEAR A FULL RUN"),
     ("FRAYED NERVES", "CLEAR A RUN ON FRAYED"),
-    ("FULL SPOOL", "REACH A x9 COMBO"),
-    ("BRIGHT STAR", "SCORE 100000 IN A GAME"),
-    ("NIGHT OWL", "REACH WAVE 25 IN ENDLESS"),
+    ("MASS MOVEMENT", "REACH A x9 COMBO"),
+    ("PROPAGANDA HIT", "SCORE 100000 IN A GAME"),
+    ("ENDLESS STRUGGLE", "REACH WAVE 25 IN ENDLESS"),
     ("BIG TENT", "PLAY AS ALL EIGHT CELLS"),
 ];
 

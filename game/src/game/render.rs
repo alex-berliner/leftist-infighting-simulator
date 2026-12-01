@@ -7,6 +7,7 @@ use agb::{
     fixnum::{Rect, num, vec2},
 };
 
+use super::story::{self, frequency};
 use super::update::{angle_of, plate_pos};
 use super::*;
 use crate::assets as a;
@@ -99,9 +100,6 @@ fn vline() -> u32 {
     crate::engine::timer3()
 }
 
-pub fn boss_name(sector: usize) -> &'static str {
-    ["THE KNOT", "THE TANGLE", "THE SNARL", "THE GORDIAN"][sector % 4]
-}
 
 fn kind_tip(k: Kind) -> &'static str {
     match k {
@@ -139,6 +137,8 @@ impl Game {
         // plenty of spare CPU outside active play: draw overlays faster
         self.hud.budget = if self.phase == Phase::Play && !self.paused { 48 } else if self.phase == Phase::Talk || self.hitstop > 0 { 24 } else { 64 };
         self.hud.flush();
+        // a large pending redraw (screen change) stays hidden until it is complete
+        let hide_overlay = self.hud.pending_count() > 24 && self.phase != Phase::Play;
         let mut frame = ctx.gfx.frame();
         self.draw_sprites(&mut frame, sx, sy);
         #[cfg(feature = "cheats")]
@@ -151,7 +151,10 @@ impl Game {
             // sprites never draw over the HUD strip
             let wins = frame.windows();
             let w0 = wins.win_in(WinIn::Win0);
-            w0.enable_background(hud_id).enable_background(canvas_id).enable_objects().enable_blending();
+            if !hide_overlay {
+                w0.enable_background(hud_id);
+            }
+            w0.enable_background(canvas_id).enable_objects().enable_blending();
             for b in sky.iter().flatten() {
                 w0.enable_background(*b);
             }
@@ -171,7 +174,7 @@ impl Game {
             }
             fx.enable_backdrop();
         } else if self.white_flash > 0 && ctx.save.data.options.flashes {
-            let amount: agb::fixnum::Num<u8, 4> = agb::fixnum::Num::from_raw((self.white_flash as u8 * 2).min(12));
+            let amount: agb::fixnum::Num<u8, 4> = agb::fixnum::Num::from_raw((self.white_flash as u8).min(7));
             let mut fx = frame.blend().brighten(amount);
             fx.enable_background(canvas_id);
             for b in sky.iter().flatten() {
@@ -211,6 +214,8 @@ impl Game {
         if self.paused {
             self.draw_pause_sprites(frame);
         }
+        let codec_left = if self.phase == Phase::Talk { self.codec_left() } else { 0 };
+        let codec_pending = self.hud.pending_count() > 24;
         let cache = &mut self.spr_cache;
         // popups on top
         for p in self.popups.iter() {
@@ -231,8 +236,29 @@ impl Game {
         }
 
         if self.phase == Phase::Talk {
-            let line = self.talk[self.talk_i];
+            let line = &self.talk[self.talk_i];
             let talking = self.talk_shown < line.text.len() && (t / 5) % 2 == 0;
+            if line.codec {
+                // codec call: two framed portraits at double size; the arena is hidden behind the panel
+                let left = codec_left;
+                let me = CELLS[self.cfg.cell].portrait;
+                let lf = left as usize * 2 + (talking && !line.right) as usize;
+                let rf = me as usize * 2 + (talking && line.right) as usize;
+                let half: F = num!(0.5);
+                let m = AffineMatrixObject::new(AffineMatrix::from_scale(vec2(half, half)));
+                // portraits appear once the codec frame has finished drawing
+                if !codec_pending {
+                    ObjectAffine::new(cache.get(a::PORTRAITS.sprite(lf)), m.clone(), AffineMode::AffineDouble)
+                        .set_pos((16, 32))
+                        .set_priority(Priority::P0)
+                        .show(frame);
+                    ObjectAffine::new(cache.get(a::PORTRAITS.sprite(rf)), m, AffineMode::AffineDouble)
+                        .set_pos((160, 32))
+                        .set_priority(Priority::P0)
+                        .show(frame);
+                }
+                return;
+            }
             let f = line.portrait as usize * 2 + talking as usize;
             Object::new(a::PORTRAITS.sprite(f)).set_pos((8, 13 * 8 + 12)).set_priority(Priority::P0).show(frame);
         }
@@ -479,10 +505,7 @@ impl Game {
             if t == 149 || t == 150 {
                 self.hud.fill(0, 19, 30, 1, SOLID_BASE + 6, PAL_WHITE);
                 self.hud.put(1, 19, T_STAR, PAL_GOLD);
-                if ach >= 100 {
-                    self.hud.print(3, 19, "NEW NEEDLE:", PAL_LIME);
-                    self.hud.print(15, 19, NEEDLES[ach - 100].name, PAL_WHITE);
-                } else {
+                {
                     self.hud.print(3, 19, ACHIEVEMENTS[ach].0, PAL_GOLD);
                     let len = ACHIEVEMENTS[ach].0.len() as i32;
                     self.hud.print(4 + len, 19, "UNLOCKED", PAL_WHITE);
@@ -497,7 +520,7 @@ impl Game {
                 if self.phase_t == 40 {
                     self.hud.band(7, 12);
                     self.hud.opaque = true;
-                    self.hud.big_center(8, "UNRAVELLED", PAL_RED);
+                    self.hud.big_center(8, "DIVIDED", PAL_RED);
                     let mut s = SBuf::new();
                     s.s("REACHED WAVE ").n(self.wave);
                     self.hud.print_center(11, s.as_str(), PAL_WHITE);
@@ -509,7 +532,7 @@ impl Game {
                     self.hud.band(6, 11);
                     self.hud.opaque = true;
                     self.hud.big_center(7, "VICTORY", PAL_GOLD);
-                    self.hud.print_center(10, "THE REBELLION IS UNITED", PAL_CYAN);
+                    self.hud.print_center(10, "UNITED. FOR NOW.", PAL_CYAN);
                     self.hud.opaque = false;
                 }
             }
@@ -559,22 +582,61 @@ impl Game {
         h.opaque = false;
     }
 
+    /// Portrait shown on the left of a codec call: the most recent non-player speaker.
+    pub fn codec_left(&self) -> u8 {
+        let i = self.talk_i;
+        if let Some(l) = self.talk[..=i].iter().rev().find(|l| !l.right) {
+            return l.portrait;
+        }
+        self.talk[i..].iter().find(|l| !l.right).map(|l| l.portrait).unwrap_or(story::P_KLEYA)
+    }
+
     fn draw_talk(&mut self) {
-        let line = self.talk[self.talk_i];
-        let text = line.text.as_bytes();
+        let codec = self.talk[self.talk_i].codec;
+        let (col, row0, width, rows) = if codec { (2, 15, 26usize, 4usize) } else { (6, 15, 22usize, 3usize) };
+        let left = if codec { self.codec_left() } else { 0 };
         let h = &mut self.hud;
         if self.talk_drawn != self.talk_i {
+            let line = &self.talk[self.talk_i];
+            let text = line.text.as_bytes();
+            let mode_changed = self.talk_drawn == usize::MAX || self.talk_codec_drawn != codec;
             self.talk_drawn = self.talk_i;
+            self.talk_codec_drawn = codec;
             self.talk_painted = 0;
-            h.band(13, 19);
-            h.opaque = true;
+            if codec {
+                if mode_changed {
+                    h.band(3, 19);
+                    h.panel(1, 3, 10, 10, PAL_WHITE);
+                    h.panel(19, 3, 10, 10, PAL_WHITE);
+                    h.panel(0, 13, 30, 7, PAL_SEL);
+                    h.opaque = true;
+                    h.print(13, 5, "PTT", PAL_GREY);
+                    h.print(12, 11, "CODEC", PAL_GREY);
+                    h.opaque = false;
+                }
+                h.opaque = true;
+                h.print(12, 7, frequency(left), PAL_CYAN);
+                // clear the text area
+                for y in 14..19 {
+                    h.print(1, y, "                            ", PAL_WHITE);
+                }
+            } else {
+                if mode_changed {
+                    h.clear_rect(0, 3, 30, 10);
+                }
+                h.band(13, 19);
+                h.opaque = true;
+            }
             let name = core::str::from_utf8(&line.name).unwrap_or("").trim_end();
-            h.print(6, 14, name, PAL_GOLD);
+            h.print(col, 14, "              ", PAL_GOLD);
+            h.print(col, 14, name, if line.right { PAL_CYAN } else { PAL_GOLD });
             h.opaque = false;
-            // word wrap once per line: 3 rows of 22
-            let width = 22;
+            // word wrap once per line
             let mut start = 0;
             for r in self.talk_rows.iter_mut() {
+                *r = (start, start);
+            }
+            for r in self.talk_rows.iter_mut().take(rows) {
                 while start < text.len() && text[start] == b' ' {
                     start += 1;
                 }
@@ -590,22 +652,30 @@ impl Game {
                 start = end;
             }
         }
-        // reveal only the newly shown characters
-        h.opaque = true;
+        let text = self.talk[self.talk_i].text.as_bytes();
         let shown = self.talk_shown.min(text.len());
+        h.opaque = true;
         for i in self.talk_painted..shown {
             for (k, &(a, b)) in self.talk_rows.iter().enumerate() {
                 if i >= a && i < b && text[i] != b' ' {
-                    h.put(6 + (i - a) as i32, 15 + k as i32, crate::text::char_tile(text[i]) - 1 + OPAQUE_BASE, PAL_WHITE);
+                    h.put(col + (i - a) as i32, row0 + k as i32, crate::text::char_tile(text[i]) - 1 + OPAQUE_BASE, PAL_WHITE);
                 }
             }
         }
         self.talk_painted = shown;
+        if codec {
+            // signal meter pulses while someone is talking
+            let lvl = if shown < text.len() { 2 + ((self.now / 3) % 5) as i32 } else { 1 };
+            for k in 0..6 {
+                h.put(12 + k, 9, if k < lvl { T_BAR_FULL } else { T_BAR_EMPTY }, PAL_CYAN);
+            }
+        }
         let done = shown >= text.len();
+        let (ax, ay) = if codec { (27, 18) } else { (27, 18) };
         if done && (self.now / 16) % 2 == 0 {
-            h.put(27, 18, T_ARROW_D, PAL_CYAN);
+            h.put(ax, ay, T_ARROW_D, PAL_CYAN);
         } else {
-            h.put(27, 18, PANEL_BASE + 4, PAL_WHITE);
+            h.put(ax, ay, PANEL_BASE + 4, if codec { PAL_SEL } else { PAL_WHITE });
         }
         h.opaque = false;
     }

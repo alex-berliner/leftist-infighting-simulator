@@ -66,6 +66,10 @@ impl Text {
         self.flush_n(n);
     }
 
+    pub fn pending_count(&self) -> usize {
+        self.queue.len()
+    }
+
     pub fn pending(&self) -> bool {
         !self.queue.is_empty()
     }
