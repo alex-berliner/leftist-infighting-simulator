@@ -477,6 +477,7 @@ impl Game {
             let y = 4 + 5 * k as i32;
             let sel = k == self.draft_sel;
             h.panel(1, y, 28, 5, if sel { PAL_SEL } else { PAL_WHITE });
+            h.opaque = true;
             h.print(5, y + 1, d.name, if sel { PAL_GOLD } else { PAL_WHITE });
             if u != U_MEND {
                 let lv = self.upg[u] + 1;
@@ -490,6 +491,7 @@ impl Game {
             }
             h.print(5, y + 2, d.l1, if sel { PAL_WHITE } else { PAL_GREY });
             h.print(5, y + 3, d.l2, if sel { PAL_WHITE } else { PAL_GREY });
+            h.opaque = false;
         }
     }
 
@@ -497,12 +499,14 @@ impl Game {
         let h = &mut self.hud;
         h.clear_rect(0, 3, 30, 17);
         h.panel(8, 4, 14, 9, PAL_WHITE);
+        h.opaque = true;
         h.print_center(5, "PAUSED", PAL_GOLD);
         let items = ["RESUME", "RESTART", "QUIT"];
         for (i, it) in items.iter().enumerate() {
             let y = 7 + 2 * i as i32;
             h.print(12, y, it, if i == self.pause_sel { PAL_CYAN } else { PAL_GREY });
         }
+        h.opaque = false;
         let owned = self.upg.iter().filter(|&&l| l > 0).count();
         if owned > 0 {
             h.print_center(14, "THREADS", PAL_GREY);

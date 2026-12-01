@@ -225,6 +225,11 @@ for t in (ptl, pt, flip_h(ptl), pl, pc, flip_h(pl), flip_v(ptl), flip_v(pt), fli
 # remap panel colours to palette indices 4,5,6 so they share the text palette
 for i in range(PANEL_BASE, PANEL_BASE + 9):
     ui_tiles[i] = [[{0: 0, 1: 4, 2: 5, 3: 6}[v] for v in r] for r in ui_tiles[i]]
+# Opaque glyph copies (background = panel fill index 6) for text drawn on panels
+OPAQUE_BASE = len(ui_tiles)
+for c in range(32, 96):
+    t = ui_tiles[1 + (c - 32)]
+    ui_tiles.append([[6 if v == 0 else v for v in r] for r in t])
 # Solid fill tiles for each index 1..15 (used for bars, flashes)
 SOLID_BASE = len(ui_tiles)
 for i in range(16):
@@ -1002,6 +1007,7 @@ for i, k in enumerate(SPECIAL_ORDER):
     rs.append(f"pub const T_{k}: u16 = {SPECIAL_BASE + i};\n")
 rs.append(f"pub const PANEL_BASE: u16 = {PANEL_BASE};\n")
 rs.append(f"pub const SOLID_BASE: u16 = {SOLID_BASE};\n")
+rs.append(f"pub const OPAQUE_BASE: u16 = {OPAQUE_BASE};\n")
 rs.append(f"pub const BIG_BASE: u16 = {BIG_BASE};\n")
 rs.append(f"pub const BIG_CHARS: &[u8] = b\"{BIG_CHARS}\";\n")
 rs.append(f"pub const UI_TILE_COUNT: usize = {len(ui_tiles)};\n")

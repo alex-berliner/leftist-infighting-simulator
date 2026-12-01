@@ -109,8 +109,8 @@ fn animate_logo_palette(ctx: &mut Ctx) {
 fn splash(ctx: &mut Ctx) -> Scene {
     let mut text = Text::new(Priority::P0);
     text.clear();
-    text.print_center(9, "A NEEDLE OF LIGHT", PAL_GREY);
-    text.print_center(10, "PRESENTS", PAL_GREY);
+    text.print_center(9, "STITCHED TOGETHER WITH", PAL_GREY);
+    text.print_center(10, "RUST + AGB", PAL_CYAN);
     ctx.sky.show_near = false;
     ctx.fader.level = 16;
     ctx.fader.fade_in(1);
@@ -370,6 +370,7 @@ fn select(ctx: &mut Ctx, mode: usize) -> Scene {
             text.clear();
             text.print_center(1, if mode == MODE_ENDLESS { "ENDLESS" } else { "NEW RUN" }, PAL_GOLD);
             text.panel(2, 3, 26, 9, if row == 0 { PAL_SEL } else { PAL_WHITE });
+            text.opaque = true;
             text.put(3, 7, T_ARROW_L, if row == 0 { PAL_CYAN } else { PAL_GREY });
             text.put(26, 7, T_ARROW_R, if row == 0 { PAL_CYAN } else { PAL_GREY });
             let nd = &NEEDLES[needle];
@@ -401,12 +402,15 @@ fn select(ctx: &mut Ctx, mode: usize) -> Scene {
                 text.print(14, 6, "LOCKED", PAL_GREY);
                 text.print(12, 8, nd.unlock, PAL_RED);
             }
+            text.opaque = false;
             text.panel(2, 13, 26, 4, if row == 1 { PAL_SEL } else { PAL_WHITE });
+            text.opaque = true;
             text.put(3, 14, T_ARROW_L, if row == 1 { PAL_CYAN } else { PAL_GREY });
             text.put(26, 14, T_ARROW_R, if row == 1 { PAL_CYAN } else { PAL_GREY });
             let (dn, dd, _) = DIFFICULTIES[diff];
             text.print_center(14, dn, if diff == 2 { PAL_RED } else if diff == 0 { PAL_LIME } else { PAL_WHITE });
             text.print_center(15, dd, PAL_GREY);
+            text.opaque = false;
             text.print_center(18, if row == 2 { "> START <" } else { "START" }, if row == 2 { PAL_GOLD } else { PAL_GREY });
         }
         let ang = F::new(t as i32) / 200;
@@ -545,7 +549,9 @@ fn results(ctx: &mut Ctx, r: RunResult, cfg: Config) -> Scene {
         t += 1;
         if shown < r.score {
             shown = (shown + 1 + r.score / 60).min(r.score);
+            text.opaque = true;
             text.number(22, 5, shown, 8, b'0', PAL_GOLD);
+            text.opaque = false;
             if t % 4 == 0 {
                 ctx.audio.play(Sfx::MenuMove);
             }
@@ -600,6 +606,7 @@ fn results(ctx: &mut Ctx, r: RunResult, cfg: Config) -> Scene {
             text.clear();
             text.big_center(1, if r.cleared { "LOOM MENDED" } else { "RESULTS" }, if r.cleared { PAL_GOLD } else { PAL_CYAN });
             text.panel(3, 4, 24, 9, PAL_WHITE);
+            text.opaque = true;
             text.print(5, 5, "SCORE", PAL_WHITE);
             text.number(22, 5, shown, 8, b'0', PAL_GOLD);
             let rows: [(&str, u32); 5] = [
@@ -618,6 +625,7 @@ fn results(ctx: &mut Ctx, r: RunResult, cfg: Config) -> Scene {
             let mut s = SBuf::new();
             s.s("TIME ").n(secs / 60).s(":").n_pad(secs % 60, 2);
             text.print(5, 11, s.as_str(), PAL_GREY);
+            text.opaque = false;
             if let Some(rk) = rank {
                 if entering {
                     let mut s = SBuf::new();

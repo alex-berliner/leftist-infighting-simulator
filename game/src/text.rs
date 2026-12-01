@@ -16,6 +16,8 @@ pub struct Text {
     queued: alloc::boxed::Box<[bool; 1024]>,
     queue: alloc::vec::Vec<u16>,
     pub budget: usize,
+    /// Draw text with an opaque panel-coloured background (for text on panels).
+    pub opaque: bool,
 }
 
 #[inline]
@@ -38,6 +40,7 @@ impl Text {
             queued: alloc::boxed::Box::new([false; 1024]),
             queue: alloc::vec::Vec::with_capacity(256),
             budget: 48,
+            opaque: false,
         }
     }
 
@@ -71,18 +74,16 @@ impl Text {
         if self.queue.is_empty() {
             return;
         }
-        // HUD rows first, then the rest in order
-        let mut k = 0;
+        // HUD rows first, then everything else in the order it was requested
         for pass in 0..2 {
             let mut j = 0;
             while j < self.queue.len() && budget > 0 {
                 let i = self.queue[j] as usize;
-                let hud = i < 96;
-                if (pass == 0) != hud {
+                if i >= 1024 || (pass == 0) != (i < 96) {
                     j += 1;
                     continue;
                 }
-                self.queue.swap_remove(j);
+                self.queue[j] = u16::MAX;
                 self.queued[i] = false;
                 let v = self.want[i];
                 if self.cells[i] != v {
@@ -94,11 +95,11 @@ impl Text {
                         self.bg.set_tile(pos, &UI_TILES, setting((v & 0xfff) as u16, ((v >> 12) & 0xf) as u8));
                     }
                     budget -= 1;
-                    k += 1;
                 }
+                j += 1;
             }
         }
-        let _ = k;
+        self.queue.retain(|&i| i != u16::MAX);
     }
 
     #[inline]
@@ -134,7 +135,13 @@ impl Text {
     pub fn print(&mut self, x: i32, y: i32, s: &str, pal: u8) -> i32 {
         let mut cx = x;
         for &c in s.as_bytes() {
-            if c == b' ' {
+            if self.opaque {
+                if c == b' ' {
+                    self.put(cx, y, PANEL_BASE + 4, pal);
+                } else {
+                    self.put(cx, y, char_tile(c) - 1 + OPAQUE_BASE, pal);
+                }
+            } else if c == b' ' {
                 self.blank(cx, y);
             } else {
                 self.put(cx, y, char_tile(c), pal);
@@ -157,14 +164,20 @@ impl Text {
         let mut x = x_end - len.max(width);
         for _ in 0..(width - len).max(0) {
             if pad == b' ' {
-                self.blank(x, y);
+                if self.opaque {
+                    self.put(x, y, PANEL_BASE + 4, pal);
+                } else {
+                    self.blank(x, y);
+                }
             } else {
-                self.put(x, y, char_tile(pad), pal);
+                let t = if self.opaque { char_tile(pad) - 1 + OPAQUE_BASE } else { char_tile(pad) };
+                self.put(x, y, t, pal);
             }
             x += 1;
         }
         for &c in s {
-            self.put(x, y, char_tile(c), pal);
+            let t = if self.opaque { char_tile(c) - 1 + OPAQUE_BASE } else { char_tile(c) };
+            self.put(x, y, t, pal);
             x += 1;
         }
     }
