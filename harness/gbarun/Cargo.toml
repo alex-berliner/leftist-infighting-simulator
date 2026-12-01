@@ -1,0 +1,10 @@
+[package]
+name = "gbarun"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+mgba = { path = "../mgba" }
+agb-gbafix = { path = "../agb-gbafix" }
+anyhow = "1"
+image = { version = "0.24", default-features = false, features = ["png"] }

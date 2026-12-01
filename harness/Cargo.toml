@@ -1,0 +1,3 @@
+[workspace]
+members = ["mgba", "mgba-sys", "agb-gbafix", "gbarun"]
+resolver = "2"
