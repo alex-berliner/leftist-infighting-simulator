@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saw Gerrera's Leftist Infighting Simulator: Andor Edition</title>
+<meta name="description" content="A Game Boy Advance fan parody. Play as one of eight leftist rebel cells... or start your own!">
+<style>
+  :root { --navy: #0a0c22; --ink: #e8ecff; --dim: #8890b8; --red: #e03028; --cyan: #4cf2ff; --gold: #ffe060; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--navy); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+  body {
+    background-image:
+      radial-gradient(1px 1px at 12% 18%, #fff8 50%, transparent 51%),
+      radial-gradient(1px 1px at 72% 8%, #fff6 50%, transparent 51%),
+      radial-gradient(1px 1px at 35% 62%, #fff5 50%, transparent 51%),
+      radial-gradient(1px 1px at 88% 44%, #fff7 50%, transparent 51%),
+      radial-gradient(1px 1px at 55% 85%, #fff4 50%, transparent 51%),
+      radial-gradient(1px 1px at 5% 78%, #fff6 50%, transparent 51%),
+      radial-gradient(ellipse at 70% 0%, #1c2460 0%, transparent 55%);
+    background-size: 240px 240px, 300px 300px, 200px 200px, 260px 260px, 320px 320px, 280px 280px, 100% 100%;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  .logo { display: block; width: 100%; max-width: 720px; margin: 0 auto; image-rendering: pixelated; }
+  .cells { display: block; width: 100%; max-width: 560px; margin: 8px auto 0; image-rendering: pixelated; opacity: .95; }
+  .tag { text-align: center; color: var(--dim); margin: 8px 0 20px; font-style: italic; }
+  .screen { position: relative; width: 100%; aspect-ratio: 3 / 2; max-width: 720px; margin: 0 auto;
+            border: 3px solid #262c66; border-radius: 6px; background: #000; box-shadow: 0 0 40px #4cf2ff22; overflow: hidden; }
+  #game { width: 100%; height: 100%; }
+  h2 { font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 28px 0 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  td { padding: 4px 8px; border-bottom: 1px solid #1c2050; }
+  td:first-child { color: var(--cyan); white-space: nowrap; width: 38%; font-family: ui-monospace, monospace; }
+  .btns { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 14px; }
+  a.btn { color: var(--ink); text-decoration: none; border: 1px solid #3a4290; padding: 6px 14px; border-radius: 4px; background: #14183c; }
+  a.btn:hover { border-color: var(--cyan); }
+  .fine { color: var(--dim); font-size: 13px; margin-top: 32px; text-align: center; }
+  ul { padding-left: 20px; margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="logo.png" alt="Saw Gerrera's Leftist Infighting Simulator: Andor Edition">
+  <img class="cells" src="cells.png" alt="The eight rebel cell leaders and a hooded stranger">
+  <p class="tag">Play as one of eight leftist rebel cells&hellip; or start your own!</p>
+
+  <div class="screen"><div id="game"></div></div>
+  <div class="btns">
+    <a class="btn" href="leftist-infighting-simulator.gba" download>Download the ROM (.gba)</a>
+  </div>
+
+  <h2>Controls</h2>
+  <table>
+    <tr><td>Arrow keys</td><td>Move</td></tr>
+    <tr><td>X</td><td>A: dash (lays thread, cuts through foes)</td></tr>
+    <tr><td>Z</td><td>B: pulse (clears nearby shots)</td></tr>
+    <tr><td>Enter</td><td>Start: pause, skip conversations</td></tr>
+    <tr><td>Shift</td><td>Select: quick retry on the results screen</td></tr>
+    <tr><td>Touch / gamepad</td><td>On-screen buttons on phones; USB and Bluetooth gamepads work too</td></tr>
+  </table>
+  <p style="color:var(--dim);font-size:14px">Keys can be rebound from the emulator's controls menu. Your progress is kept in this browser's storage.</p>
+
+  <h2>How to play</h2>
+  <ul>
+    <li>Every dash lays thread. Dash across your own thread to close a loop: everyone inside gets <b>stitched</b>.</li>
+    <li>Bigger loops score more. Bright thread burns rivals who touch it.</li>
+    <li>Clear a wave, pick an upgrade. Every fifth wave, a rival cell's leader comes for you.</li>
+    <li>Unite three rival cells, then face the ISB. Try not to start a fourth faction on the way.</li>
+  </ul>
+
+  <p class="fine">
+    A non-commercial fan parody made for fun, based on a meme. Star Wars, Andor and all related characters belong to Lucasfilm;
+    this unofficial fan work is not affiliated with or endorsed by them. All art, code, music and sound are original.
+    Built with Rust and <a href="https://agbrs.dev" style="color:var(--dim)">agb</a>; runs in the browser via
+    <a href="https://emulatorjs.org" style="color:var(--dim)">EmulatorJS</a> (mGBA core).
+  </p>
+</main>
+<script>
+  // GBA buttons on the libretro retropad: 0 B, 2 Select, 3 Start, 4-7 D-pad, 8 A, 10 L, 11 R
+  const keys = {
+    0: { value: "z", value2: "BUTTON_2" },
+    2: { value: "shift", value2: "SELECT" },
+    3: { value: "enter", value2: "START" },
+    4: { value: "up arrow", value2: "DPAD_UP" },
+    5: { value: "down arrow", value2: "DPAD_DOWN" },
+    6: { value: "left arrow", value2: "DPAD_LEFT" },
+    7: { value: "right arrow", value2: "DPAD_RIGHT" },
+    8: { value: "x", value2: "BUTTON_1" },
+    10: { value: "a", value2: "LEFT_TOP_SHOULDER" },
+    11: { value: "s", value2: "RIGHT_TOP_SHOULDER" },
+  };
+  window.EJS_player = "#game";
+  window.EJS_core = "gba";
+  window.EJS_gameName = "Leftist Infighting Simulator";
+  window.EJS_gameUrl = "leftist-infighting-simulator.gba";
+  window.EJS_pathtodata = "https://cdn.emulatorjs.org/stable/data/";
+  window.EJS_color = "#e03028";
+  window.EJS_backgroundColor = "#0a0c22";
+  window.EJS_startButtonName = "Start the revolution";
+  window.EJS_defaultControls = { 0: keys, 1: {}, 2: {}, 3: {} };
+  if (new URLSearchParams(location.search).has("autostart")) {
+    window.EJS_startOnLoaded = true;
+  }
+</script>
+<script src="https://cdn.emulatorjs.org/stable/data/loader.js"></script>
+</body>
+</html>
