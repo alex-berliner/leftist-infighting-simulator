@@ -262,7 +262,7 @@ impl Game {
         if self.is_boss_wave() {
             budget /= 3;
             let level = self.wave / 5;
-            let hp = 2 + level as i32;
+            let hp = if level <= 1 { 2 } else { 2 + level as i32 };
             self.boss = Some(Boss {
                 x: num!(120.),
                 y: num!(-40.),
@@ -270,7 +270,7 @@ impl Game {
                 hp,
                 max_hp: hp,
                 angle: num!(0.),
-                plates: (3 + level as usize).min(8),
+                plates: (2 + level as usize).min(8),
                 flash: 0,
                 invuln: 0,
                 attack_t: 240,

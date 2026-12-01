@@ -167,7 +167,7 @@ pub const CELLS: [CellDef; 9] = [
         name: "THE NETWORK", leader: "LUTHEN RAEL", short: "RAEL", portrait: P_LUTHEN, home: "THE GALLERY",
         motto: "EVERYONE IS EXPENDABLE.", perk: "SWIFT. QUICK RECOVERY", style: 1, hearts: 0, start_upgrade: Some(U_QUICK),
         intro: ["I BURN MY LIFE TO MAKE A SUNRISE I'LL NEVER SEE.", "THE OTHER CELLS WON'T LISTEN. MAKE THEM."],
-        taunt: "I'VE ALREADY SACRIFICED YOU. YOU JUST DON'T KNOW IT YET.",
+        taunt: "I SACRIFICED YOU WEEKS AGO. YOU JUST DON'T KNOW IT YET.",
         retort: "CALM. CONTROLLED. NOW STRIKE.",
         defeat: "...I CAN WORK WITH THIS. AND AROUND IT.",
     },
