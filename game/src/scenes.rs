@@ -677,7 +677,7 @@ fn results(ctx: &mut Ctx, r: RunResult, cfg: Config) -> Scene {
             let mut tm = SBuf::new();
             tm.n(secs / 60).s(":").n_pad(secs % 60, 2);
             let left: [(&str, u32); 3] = [("WAVE", r.wave), ("FOES", r.kills), ("COMBO", r.max_combo)];
-            let right: [(&str, u32); 3] = [("TIME", 0), ("STITCH", r.best_stitch), ("KNOTS", r.knots)];
+            let right: [(&str, u32); 3] = [("TIME", 0), ("STITCH", r.best_stitch), ("LEADERS", r.knots)];
             for i in 0..3 {
                 let y = 7 + 2 * i as i32;
                 text.print(5, y, left[i].0, PAL_GREY);
@@ -818,7 +818,7 @@ fn records(ctx: &mut Ctx) -> Scene {
                         ("FOES UNRAVELLED", st.kills),
                         ("LOOPS STITCHED", st.stitches),
                         ("BEST STITCH", st.best_stitch),
-                        ("KNOTS UNTIED", st.knots),
+                        ("LEADERS BEATEN", st.knots),
                         ("WAVES CLEARED", st.waves),
                         ("BEST COMBO", st.best_combo),
                         ("MINUTES PLAYED", st.frames / 3600),
