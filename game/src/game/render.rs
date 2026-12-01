@@ -137,7 +137,7 @@ impl Game {
         #[cfg(feature = "cheats")]
         let m1 = vline();
         // plenty of spare CPU outside active play: draw overlays faster
-        self.hud.budget = if self.phase == Phase::Play && !self.paused { 48 } else { 72 };
+        self.hud.budget = if self.phase == Phase::Play && !self.paused { 48 } else if self.phase == Phase::Talk || self.hitstop > 0 { 24 } else { 64 };
         self.hud.flush();
         let mut frame = ctx.gfx.frame();
         self.draw_sprites(&mut frame, sx, sy);
@@ -561,47 +561,47 @@ impl Game {
 
     fn draw_talk(&mut self) {
         let line = self.talk[self.talk_i];
+        let text = line.text.as_bytes();
         let h = &mut self.hud;
         if self.talk_drawn != self.talk_i {
             self.talk_drawn = self.talk_i;
+            self.talk_painted = 0;
             h.band(13, 19);
             h.opaque = true;
             let name = core::str::from_utf8(&line.name).unwrap_or("").trim_end();
-            h.print(6, 14, "              ", PAL_GOLD);
             h.print(6, 14, name, PAL_GOLD);
             h.opaque = false;
-        }
-        // word-wrapped, revealed a few characters at a time
-        let text = line.text.as_bytes();
-        let width = 22;
-        let mut rows = [(0usize, 0usize); 3];
-        let mut start = 0;
-        for r in rows.iter_mut() {
-            while start < text.len() && text[start] == b' ' {
-                start += 1;
-            }
-            let mut end = (start + width).min(text.len());
-            if end < text.len() {
-                if let Some(sp) = text[start..end + 1].iter().rposition(|&c| c == b' ') {
-                    if sp > 0 {
-                        end = start + sp;
+            // word wrap once per line: 3 rows of 22
+            let width = 22;
+            let mut start = 0;
+            for r in self.talk_rows.iter_mut() {
+                while start < text.len() && text[start] == b' ' {
+                    start += 1;
+                }
+                let mut end = (start + width).min(text.len());
+                if end < text.len() {
+                    if let Some(sp) = text[start..end + 1].iter().rposition(|&c| c == b' ') {
+                        if sp > 0 {
+                            end = start + sp;
+                        }
                     }
                 }
+                *r = (start, end);
+                start = end;
             }
-            *r = (start, end);
-            start = end;
         }
+        // reveal only the newly shown characters
         h.opaque = true;
-        for (k, &(a, b)) in rows.iter().enumerate() {
-            let mut buf = [b' '; 22];
-            for i in a..b {
-                if i < self.talk_shown {
-                    buf[i - a] = text[i];
+        let shown = self.talk_shown.min(text.len());
+        for i in self.talk_painted..shown {
+            for (k, &(a, b)) in self.talk_rows.iter().enumerate() {
+                if i >= a && i < b && text[i] != b' ' {
+                    h.put(6 + (i - a) as i32, 15 + k as i32, crate::text::char_tile(text[i]) - 1 + OPAQUE_BASE, PAL_WHITE);
                 }
             }
-            h.print(6, 15 + k as i32, core::str::from_utf8(&buf).unwrap_or(""), PAL_WHITE);
         }
-        let done = self.talk_shown >= text.len();
+        self.talk_painted = shown;
+        let done = shown >= text.len();
         if done && (self.now / 16) % 2 == 0 {
             h.put(27, 18, T_ARROW_D, PAL_CYAN);
         } else {

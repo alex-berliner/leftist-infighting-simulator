@@ -551,7 +551,7 @@ impl Game {
                 // a small glint says the dash is ready again
                 for k in 0..4 {
                     let a = F::new(k) / 4 + num!(0.125);
-                    self.sparks.push(Spark { x: self.p.x, y: self.p.y, vx: a.cos(), vy: a.sin(), life: 8, max: 8, colour: SPARK_WHITE });
+                    self.push_spark(Spark { x: self.p.x, y: self.p.y, vx: a.cos(), vy: a.sin(), life: 8, max: 8, colour: SPARK_WHITE });
                 }
             }
         }
@@ -686,6 +686,38 @@ impl Game {
         if self.p.dash_t > 0 {
             return (0, 0, false, press_b);
         }
+        // predict incoming bullets: closest approach within the next 16 frames
+        if self.p.invuln == 0 {
+            for bl in self.bullets.iter() {
+                let rx = self.p.x - bl.x;
+                let ry = self.p.y - bl.y;
+                let vv = bl.vx * bl.vx + bl.vy * bl.vy;
+                if vv == num!(0.) {
+                    continue;
+                }
+                let t = (rx * bl.vx + ry * bl.vy) / vv;
+                if t < num!(0.) || t > num!(16.) {
+                    continue;
+                }
+                let cx = rx - bl.vx * t;
+                let cy = ry - bl.vy * t;
+                if approx_dist(cx.floor(), cy.floor()) < 7 {
+                    // step out perpendicular to the shot, toward the arena centre
+                    let (mut ddx, mut ddy) = (-sgn(bl.vy.floor() * 8), sgn(bl.vx.floor() * 8));
+                    if ddx == 0 && ddy == 0 {
+                        ddx = 1;
+                    }
+                    let tox = 120 - px;
+                    let toy = 90 - py;
+                    if ddx * tox + ddy * toy < 0 {
+                        ddx = -ddx;
+                        ddy = -ddy;
+                    }
+                    let (ddx, ddy) = (ddx.clamp(-1, 1), ddy.clamp(-1, 1));
+                    return (ddx, ddy, can_dash && t < num!(8.), press_b);
+                }
+            }
+        }
         let in_danger = threat.0 < 10 && self.p.invuln == 0;
 
         // --- choose / keep a loop target
@@ -796,7 +828,7 @@ impl Game {
 
         // trail sparkle
         if self.now % 2 == 0 {
-            self.sparks.push(Spark { x: self.p.x, y: self.p.y, vx: num!(0.), vy: num!(0.), life: 10, max: 10, colour: SPARK_CYAN });
+            self.push_spark(Spark { x: self.p.x, y: self.p.y, vx: num!(0.), vy: num!(0.), life: 10, max: 10, colour: SPARK_CYAN });
         }
 
         // loop check before drawing
@@ -917,13 +949,40 @@ impl Game {
         for k in 0..16 {
             let a = F::new(k) / 16;
             let (s, c) = (a.sin(), a.cos());
-            self.sparks.push(Spark { x: self.p.x, y: self.p.y, vx: c * 4, vy: s * 4, life: 16, max: 16, colour: SPARK_VIOLET });
+            self.push_spark(Spark { x: self.p.x, y: self.p.y, vx: c * 4, vy: s * 4, life: 16, max: 16, colour: SPARK_VIOLET });
         }
         self.rings.push(Ring { x: px, y: py, t: 0 });
     }
 
     // ------------------------------------------------------------------ stitch
     fn stitch(&mut self, ctx: &mut Ctx, poly: &[(i32, i32)]) {
+        #[cfg(feature = "cheats")]
+        let st0 = crate::engine::timer3();
+        self.stitch_inner(ctx, poly);
+        #[cfg(feature = "cheats")]
+        {
+            let d = crate::engine::timer3().wrapping_sub(st0) & 0xffff;
+            if d > 1500 {
+                agb::println!("slow stitch {}% poly {} enemies {} kills? sparks {} marks {:?}", d * 100 / 4389, poly.len(), self.enemies.len(), self.sparks.len(), self.dbg_stitch.map(|v| v * 100 / 4389));
+            }
+        }
+    }
+
+    fn stitch_inner(&mut self, ctx: &mut Ctx, poly: &[(i32, i32)]) {
+        #[cfg(feature = "cheats")]
+        let mut last = crate::engine::timer3();
+        #[cfg(feature = "cheats")]
+        macro_rules! smark {
+            ($i:expr) => {{
+                let now = crate::engine::timer3();
+                self.dbg_stitch[$i] = now.wrapping_sub(last) & 0xffff;
+                last = now;
+            }};
+        }
+        #[cfg(not(feature = "cheats"))]
+        macro_rules! smark {
+            ($i:expr) => {};
+        }
         let dmg = 3 + 2 * self.upg[U_GRAND] as i16;
         let mut caught = 0u32;
         let mut killed = 0u32;
@@ -950,6 +1009,7 @@ impl Game {
                 }
             }
         }
+        smark!(0);
         // shatter: stitch kills damage neighbours
         if self.upg[U_SHATTER] > 0 {
             for (kx, ky) in kill_pos.iter() {
@@ -961,11 +1021,13 @@ impl Game {
                 }
             }
         }
+        smark!(1);
         let before = self.bullets.len();
         self.bullets.retain(|b| !point_in_poly(b.x.floor(), b.y.floor(), poly));
         let erased = before - self.bullets.len();
         self.hazards.retain(|h| !point_in_poly(h.x, h.y, poly));
 
+        smark!(2);
         // boss core
         let mut boss_hit = false;
         if let Some(b) = &mut self.boss {
@@ -996,6 +1058,7 @@ impl Game {
             }
         }
 
+        smark!(3);
         // scoring, effects
         let bonus = if killed > 0 { 100 * killed * killed } else { 0 };
         if bonus > 0 {
@@ -1031,8 +1094,10 @@ impl Game {
         }
         self.rings.push(Ring { x: cx, y: cy, t: 0 });
 
+        smark!(4);
         // flash fill happens next frame (spreads the cost; hidden by the hit-stop)
         self.pending_fill = Some((poly.to_vec(), i32::MIN));
+        self.rebuild_stage = 0;
         self.hitstop = self.hitstop.max(2);
         self.flash_t = 19;
         if self.upg[U_FIELD] > 0 {
@@ -1042,7 +1107,7 @@ impl Game {
         // sparkle along the outline
         for k in 0..poly.len() {
             let (x, y) = poly[k];
-            self.sparks.push(Spark { x: F::new(x), y: F::new(y), vx: num!(0.), vy: num!(-0.5), life: 14, max: 14, colour: SPARK_WHITE });
+            self.push_spark(Spark { x: F::new(x), y: F::new(y), vx: num!(0.), vy: num!(-0.5), life: 14, max: 14, colour: SPARK_WHITE });
         }
     }
 
@@ -1070,7 +1135,27 @@ impl Game {
             let c = flash_colour(self.flash_t, ctx.save.data.options.flashes);
             ctx.gfx.set_background_palette_colour(crate::assets::BGPAL_THREAD as usize, C_FLASH as usize, c);
             if self.flash_t == 0 && self.field.is_none() {
-                self.rebuild_canvas();
+                // wipe the faded flash over a few frames, then redraw the thread
+                self.rebuild_stage = 1;
+            }
+        } else if self.rebuild_stage > 0 {
+            // staged rebuild: clear the canvas in three bands, then redraw the thread a few edges per frame
+            let st = self.rebuild_stage as usize;
+            if st <= 3 {
+                self.canvas.clear_rows((st - 1) * 6, st * 6);
+                self.rebuild_stage += 1;
+                self.rebuild_edge = 0;
+                self.field = None;
+                self.thread.pending_conn.clear();
+            } else {
+                match self.thread.redraw_some(&mut self.canvas, self.rebuild_edge, 2) {
+                    Some(next) => self.rebuild_edge = next,
+                    None => {
+                        self.rebuild_stage = 0;
+                        // anything that expired meanwhile gets erased now
+                        self.thread.sync(&mut self.canvas, false);
+                    }
+                }
             }
         } else if self.thread.dirty {
             self.rebuild_canvas();
@@ -1122,7 +1207,8 @@ impl Game {
         }
         if ended {
             self.field = None;
-            self.thread.dirty = true;
+            // wipe the field over a few frames rather than all at once
+            self.rebuild_stage = 1;
         }
     }
 
@@ -1352,7 +1438,7 @@ impl Game {
                         e.burn_cd = burn_rate;
                         e.hp -= 1;
                         e.flash = 5;
-                        self.sparks.push(Spark { x: e.x, y: e.y, vx: num!(0.), vy: num!(-0.6), life: 12, max: 12, colour: SPARK_CYAN });
+                        self.push_spark(Spark { x: e.x, y: e.y, vx: num!(0.), vy: num!(-0.6), life: 12, max: 12, colour: SPARK_CYAN });
                     } else {
                         e.burn_cd -= 4;
                     }
@@ -1523,7 +1609,7 @@ impl Game {
                 for k in 0..40 {
                     let a = F::new(k) / 40;
                     let sp = num!(1.5) + F::new((k % 4) as i32) / 2;
-                    self.sparks.push(Spark { x, y, vx: a.cos() * sp, vy: a.sin() * sp, life: 30, max: 30, colour: (k % 8) as u8 });
+                    self.push_spark(Spark { x, y, vx: a.cos() * sp, vy: a.sin() * sp, life: 30, max: 30, colour: (k % 8) as u8 });
                 }
                 self.rings.push(Ring { x: x.floor(), y: y.floor(), t: 0 });
                 self.rings.push(Ring { x: x.floor() - 24, y: y.floor(), t: 4 });
@@ -1699,20 +1785,28 @@ impl Game {
     }
 
     // ---------------------------------------------------------------- effects
+    pub fn push_spark(&mut self, sp: Spark) {
+        if self.sparks.len() >= 30 {
+            self.sparks.remove(0);
+        }
+        self.sparks.push(sp);
+    }
+
     pub fn burst(&mut self, x: F, y: F, colour: u8, n: u32) {
+        // unit vectors for 16 directions (raw Num<i32, 8>), avoids per-spark trig
+        const DIRS: [(i32, i32); 16] = [(256, 0), (237, 98), (181, 181), (98, 237), (0, 256), (-98, 237), (-181, 181), (-237, 98), (-256, 0), (-237, -98), (-181, -181), (-98, -237), (0, -256), (98, -237), (181, -181), (237, -98)];
+        // when the pool is already full, extra sparks would only evict others
+        let n = if self.sparks.len() >= 24 { n.min(3) } else { n };
         for _ in 0..n {
-            if self.sparks.len() >= 44 {
-                self.sparks.remove(0);
-            }
-            let a = self.rng.unit();
+            let (dx, dy) = DIRS[self.rng.range(16) as usize];
             let sp = num!(0.6) + self.rng.unit() * 2;
             let life = 14 + self.rng.range(10) as u8;
-            self.sparks.push(Spark { x, y, vx: a.cos() * sp, vy: a.sin() * sp, life, max: life, colour });
+            self.push_spark(Spark { x, y, vx: F::from_raw(dx) * sp, vy: F::from_raw(dy) * sp, life, max: life, colour });
         }
     }
 
     pub fn popup(&mut self, x: i32, y: i32, value: u32, gold: bool) {
-        if self.popups.len() >= 5 {
+        if self.popups.len() >= 4 {
             self.popups.remove(0);
         }
         self.popups.push(Popup { x, y, value, life: 45, gold });

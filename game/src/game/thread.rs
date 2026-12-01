@@ -203,6 +203,19 @@ impl Canvas {
         clear_dirty(&self.ptrs, &mut self.dirty);
     }
 
+    /// Clear only dirty tiles whose tile row is in [r0, r1) (rows counted from the canvas top).
+    pub fn clear_rows(&mut self, r0: usize, r1: usize) {
+        for t in r0 * 30..(r1 * 30).min(CANVAS_TILES) {
+            if self.dirty[t >> 5] & (1 << (t & 31)) != 0 {
+                let p = self.ptrs[t];
+                for r in 0..8 {
+                    unsafe { p.add(r).write_volatile(0) };
+                }
+                self.dirty[t >> 5] &= !(1 << (t & 31));
+            }
+        }
+    }
+
     /// Thick glowing line: glow cross first then core on top.
     pub fn line(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, core: u32, glow: u32) {
         if glow != 0 {
@@ -400,8 +413,11 @@ pub fn point_in_poly(px: i32, py: i32, pts: &[(i32, i32)]) -> bool {
         let (xi, yi) = pts[i];
         let (xj, yj) = pts[j];
         if (yi > py) != (yj > py) {
-            let xint = xi + (py - yi) * (xj - xi) / (yj - yi);
-            if px < xint {
+            // px < xi + (py - yi) * (xj - xi) / (yj - yi), without the division
+            let dy = yj - yi;
+            let lhs = (px - xi) * dy;
+            let rhs = (py - yi) * (xj - xi);
+            if (dy > 0 && lhs < rhs) || (dy < 0 && lhs > rhs) {
                 inside = !inside;
             }
         }
@@ -533,45 +549,40 @@ impl Thread {
         if self.erased.is_empty() || defer_erase {
             return;
         }
-        let erased = core::mem::take(&mut self.erased);
-        let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
-        for (a, b) in erased.iter() {
-            // erase with transparent pixels, same footprint as a glowing line
-            canvas.glow_only(a.x, a.y, b.x, b.y, 0, 99);
-            canvas.core_only(a.x, a.y, b.x, b.y, 0);
-            x0 = x0.min(a.x.min(b.x));
-            y0 = y0.min(a.y.min(b.y));
-            x1 = x1.max(a.x.max(b.x));
-            y1 = y1.max(a.y.max(b.y));
-        }
-        let (x0, y0, x1, y1) = (x0 - 2, y0 - 2, x1 + 2, y1 + 2);
+        // one removed edge per frame keeps the cost bounded
+        let (a, b) = self.erased.remove(0);
+        canvas.glow_only(a.x, a.y, b.x, b.y, 0, 99);
+        canvas.core_only(a.x, a.y, b.x, b.y, 0);
+        let (x0, y0, x1, y1) = (a.x.min(b.x) - 2, a.y.min(b.y) - 2, a.x.max(b.x) + 2, a.y.max(b.y) + 2);
         let n = self.verts.len();
-        let overlaps = |a: (i32, i32), b: (i32, i32)| a.0.max(b.0) >= x0 && a.0.min(b.0) <= x1 && a.1.max(b.1) >= y0 && a.1.min(b.1) <= y1;
+        let overlaps = |p: (i32, i32), q: (i32, i32)| p.0.max(q.0) >= x0 && p.0.min(q.0) <= x1 && p.1.max(q.1) >= y0 && p.1.min(q.1) <= y1;
         let mut repair: Vec<((i32, i32), (i32, i32), bool)> = Vec::new();
         for i in 0..n.saturating_sub(1) {
-            let a = (self.verts[i].x, self.verts[i].y);
-            let b = (self.verts[i + 1].x, self.verts[i + 1].y);
-            if overlaps(a, b) {
-                repair.push((a, b, self.verts[i + 1].dash_end));
+            let p = (self.verts[i].x, self.verts[i].y);
+            let q = (self.verts[i + 1].x, self.verts[i + 1].y);
+            if overlaps(p, q) {
+                repair.push((p, q, self.verts[i + 1].dash_end));
             }
         }
-        if let (Some(l), Some(a)) = (self.live_from, self.verts.last()) {
-            if overlaps((a.x, a.y), l) {
-                repair.push(((a.x, a.y), l, true));
+        if let (Some(l), Some(v)) = (self.live_from, self.verts.last()) {
+            if overlaps((v.x, v.y), l) {
+                repair.push(((v.x, v.y), l, true));
             }
         }
-        for (a, b, dash) in repair.iter() {
+        for (p, q, dash) in repair.iter() {
             if *dash {
-                canvas.glow_only(a.0, a.1, b.0, b.1, C_GLOW, C_CORE);
+                canvas.glow_only(p.0, p.1, q.0, q.1, C_GLOW, C_CORE);
             }
         }
-        for (a, b, dash) in repair.iter() {
+        for (p, q, dash) in repair.iter() {
             if *dash {
-                canvas.core_only(a.0, a.1, b.0, b.1, C_CORE);
+                canvas.core_only(p.0, p.1, q.0, q.1, C_CORE);
             } else {
-                canvas.dotted(a.0, a.1, b.0, b.1, C_CONN);
+                canvas.dotted(p.0, p.1, q.0, q.1, C_CONN);
             }
         }
+        // a repaired warning edge loses its warning colours; let it be re-marked
+        self.warned = None;
     }
 
     /// Repaint the oldest dash edge in warning colours when it is about to expire.
@@ -588,6 +599,34 @@ impl Thread {
         let b = self.verts[1];
         canvas.glow_only(v.x, v.y, b.x, b.y, C_WARN_GLOW, C_CORE);
         canvas.core_only(v.x, v.y, b.x, b.y, C_WARN);
+    }
+
+    /// Draw edges [from, from + count) without clearing; returns the next edge index,
+    /// or None once every edge (and the live dash) has been drawn.
+    pub fn redraw_some(&mut self, canvas: &mut Canvas, from: usize, count: usize) -> Option<usize> {
+        let n = self.verts.len();
+        let end = (from + count).min(n.saturating_sub(1));
+        for i in from..end {
+            let a = self.verts[i];
+            let b = self.verts[i + 1];
+            if b.dash_end {
+                canvas.glow_only(a.x, a.y, b.x, b.y, C_GLOW, C_CORE);
+                canvas.core_only(a.x, a.y, b.x, b.y, C_CORE);
+            } else {
+                canvas.dotted(a.x, a.y, b.x, b.y, C_CONN);
+            }
+        }
+        if end + 1 >= n {
+            if let (Some(l), Some(a)) = (self.live_from, self.verts.last()) {
+                canvas.glow_only(a.x, a.y, l.0, l.1, C_GLOW, C_CORE);
+                canvas.core_only(a.x, a.y, l.0, l.1, C_CORE);
+            }
+            self.warned = None;
+            self.dirty = false;
+            None
+        } else {
+            Some(end)
+        }
     }
 
     /// Redraw all edges onto a cleared canvas.
