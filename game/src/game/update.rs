@@ -367,6 +367,10 @@ impl Game {
     fn enter_draft(&mut self, ctx: &mut Ctx) {
         self.phase = Phase::Draft;
         self.phase_t = 0;
+        if self.is_boss_wave() {
+            let next = self.sector_for_wave(self.wave + 1);
+            ctx.audio.music(if next % 4 < 2 { Music::SectorA } else { Music::SectorB });
+        }
         self.draft_sel = 1;
         // pick three distinct upgrades that are not maxed
         let mut pool: Vec<usize> = (0..NUM_UPGRADES)
@@ -1452,12 +1456,26 @@ impl Game {
                     ctx.audio.play(Sfx::Pop);
                 }
             }
+            if d % 12 == 0 && d < 90 {
+                let ox = self.rng.range_i(-20, 20);
+                let oy = self.rng.range_i(-20, 20);
+                self.rings.push(Ring { x: x.floor() + ox, y: y.floor() + oy, t: 0 });
+            }
             if d == 90 {
-                self.burst(x, y, SPARK_WHITE, 20);
+                // final burst: a shower of every colour and an expanding star of sparks
+                self.sparks.clear();
+                for k in 0..40 {
+                    let a = F::new(k) / 40;
+                    let sp = num!(1.5) + F::new((k % 4) as i32) / 2;
+                    self.sparks.push(Spark { x, y, vx: a.cos() * sp, vy: a.sin() * sp, life: 30, max: 30, colour: (k % 8) as u8 });
+                }
                 self.rings.push(Ring { x: x.floor(), y: y.floor(), t: 0 });
-                self.white_flash = 10;
+                self.rings.push(Ring { x: x.floor() - 24, y: y.floor(), t: 4 });
+                self.rings.push(Ring { x: x.floor() + 24, y: y.floor(), t: 4 });
+                self.white_flash = 12;
+                self.hitstop = 20;
                 ctx.audio.play(Sfx::StitchBig);
-                self.shake = 20;
+                self.shake = 30;
             }
             if d >= 100 {
                 self.boss = None;
@@ -1514,19 +1532,61 @@ impl Game {
         let by = b.y.floor();
         let plates: Vec<(i32, i32)> = (0..b.plates).map(|k| plate_pos(b, k)).collect();
 
+        // each sector's boss has its own volley and minions
+        let style = ((self.boss.as_ref().map(|b| b.level).unwrap_or(1).max(1) - 1) % 4) as i32;
         if let Some((x, y, count, ang)) = fire {
-            for k in 0..count {
-                let a = F::new(k) / count + ang;
-                let sp = if self.wave <= 5 { num!(0.95) } else { num!(1.1) };
-                self.bullets.push(Bullet { x, y, vx: a.cos() * sp, vy: a.sin() * sp, life: 400 });
+            let sp = if self.wave <= 5 { num!(0.95) } else { num!(1.1) };
+            match style {
+                // Knot: an even ring
+                0 => {
+                    for k in 0..count {
+                        let a = F::new(k) / count + ang;
+                        self.bullets.push(Bullet { x, y, vx: a.cos() * sp, vy: a.sin() * sp, life: 400 });
+                    }
+                }
+                // Tangle: three short pinwheel arms
+                1 => {
+                    for arm in 0..3 {
+                        for k in 0..4 {
+                            let a = F::new(arm) / 3 + ang + F::new(k) / 40;
+                            let v = sp * (num!(0.7) + F::new(k) / 6);
+                            self.bullets.push(Bullet { x, y, vx: a.cos() * v, vy: a.sin() * v, life: 400 });
+                        }
+                    }
+                }
+                // Snarl: aimed fan at the player
+                2 => {
+                    let base = angle_of(self.p.x - x, self.p.y - y);
+                    for k in -3..=3 {
+                        let a = base + F::new(k) / 24;
+                        self.bullets.push(Bullet { x, y, vx: a.cos() * sp, vy: a.sin() * sp, life: 400 });
+                    }
+                }
+                // Gordian: a ring plus an aimed pair
+                _ => {
+                    for k in 0..count {
+                        let a = F::new(k) / count + ang;
+                        self.bullets.push(Bullet { x, y, vx: a.cos() * sp, vy: a.sin() * sp, life: 400 });
+                    }
+                    let base = angle_of(self.p.x - x, self.p.y - y);
+                    for k in [-1, 1] {
+                        let a = base + F::new(k) / 40;
+                        self.bullets.push(Bullet { x, y, vx: a.cos() * sp * 3 / 2, vy: a.sin() * sp * 3 / 2, life: 400 });
+                    }
+                }
             }
             ctx.audio.play(Sfx::Shot);
         }
         if let Some((x, y)) = summon {
             if self.enemies.len() < 10 {
-                let k = if self.wave >= 10 { Kind::Splitter } else { Kind::Drifter };
-                self.spawn_enemy(k, Some((x - num!(20.), y)));
-                self.spawn_enemy(Kind::Drifter, Some((x + num!(20.), y)));
+                let (k1, k2) = match style {
+                    0 => (Kind::Drifter, Kind::Drifter),
+                    1 => (Kind::Splitter, Kind::Drifter),
+                    2 => (Kind::Cutter, Kind::Drifter),
+                    _ => (Kind::Weaver, Kind::Cutter),
+                };
+                self.spawn_enemy(k1, Some((x - num!(20.), y)));
+                self.spawn_enemy(k2, Some((x + num!(20.), y)));
             }
         }
         // contact damage

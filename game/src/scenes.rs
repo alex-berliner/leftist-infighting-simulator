@@ -128,7 +128,7 @@ fn splash(ctx: &mut Ctx) -> Scene {
 }
 
 // ------------------------------------------------------------- title/menu
-const MENU: [&str; 7] = ["RUN", "ENDLESS", "DAILY SEED", "HOW TO PLAY", "RECORDS", "OPTIONS", "CREDITS"];
+const MENU: [&str; 7] = ["RUN", "ENDLESS", "SEED RUN", "HOW TO PLAY", "RECORDS", "OPTIONS", "CREDITS"];
 const MENU_DESC: [&str; 7] = [
     "20 WAVES, 4 SECTORS, 4 KNOTS",
     "HOW LONG CAN YOU LAST?",
@@ -247,8 +247,8 @@ fn title(ctx: &mut Ctx, skip_intro: bool) -> Scene {
                     }
                 }
                 text.clear_rect(0, 18, 30, 1);
-                if locked_msg > 0 {
-                    text.print_center(18, "CLEAR A RUN TO UNLOCK", PAL_RED);
+                if locked_msg > 0 || (sel == 1 && !endless_unlocked) {
+                    text.print_center(18, "CLEAR A RUN TO UNLOCK", if locked_msg > 0 { PAL_RED } else { PAL_GREY });
                 } else {
                     text.print_center(18, MENU_DESC[sel], PAL_GREY);
                 }
@@ -381,10 +381,10 @@ fn select(ctx: &mut Ctx, mode: usize) -> Scene {
             text.put(26, 7, T_ARROW_R, if row == 0 { PAL_CYAN } else { PAL_GREY });
             let nd = &NEEDLES[needle];
             let un = unlocked(needle, ctx);
-            text.print(12, 4, if un { nd.name } else { "???" }, if un { PAL_CYAN } else { PAL_GREY });
+            text.print(10, 4, if un { nd.name } else { "???" }, if un { PAL_CYAN } else { PAL_GREY });
             if un {
-                text.print(12, 6, nd.desc1, PAL_WHITE);
-                text.print(12, 7, nd.desc2, PAL_WHITE);
+                text.print(10, 6, nd.desc1, PAL_WHITE);
+                text.print(10, 7, nd.desc2, PAL_WHITE);
                 // stat pips
                 let spd = (nd.speed - 300) / 40;
                 let reach = (nd.dash_len - 36) / 10;
@@ -404,9 +404,9 @@ fn select(ctx: &mut Ctx, mode: usize) -> Scene {
                     text.put(19 + k, 10, T_HEART, PAL_RED);
                 }
             } else {
-                text.put(12, 6, T_LOCK, PAL_GREY);
-                text.print(14, 6, "LOCKED", PAL_GREY);
-                text.print(12, 8, nd.unlock, PAL_RED);
+                text.put(10, 6, T_LOCK, PAL_GREY);
+                text.print(12, 6, "LOCKED", PAL_GREY);
+                text.print(10, 8, nd.unlock, PAL_RED);
             }
             text.opaque = false;
             text.panel(2, 13, 26, 4, if row == 1 { PAL_SEL } else { PAL_WHITE });
@@ -479,7 +479,7 @@ fn daily(ctx: &mut Ctx) -> Scene {
         if dirty {
             dirty = false;
             text.clear();
-            text.print_center(2, "DAILY SEED", PAL_GOLD);
+            text.print_center(2, "SEED RUN", PAL_GOLD);
             text.print_center(4, "SHARE A CODE WITH FRIENDS", PAL_GREY);
             text.print_center(5, "SAME CODE, SAME RUN", PAL_GREY);
             text.panel(8, 7, 14, 6, PAL_SEL);
@@ -493,9 +493,9 @@ fn daily(ctx: &mut Ctx) -> Scene {
                 }
             }
             text.print_center(15, "LUMEN NEEDLE, STANDARD", PAL_WHITE);
-            let best = ctx.save.data.scores[MODE_DAILY][0].score;
+            let best = ctx.save.seed_best(code);
             let mut s = SBuf::new();
-            s.s("DAILY BEST ").n(best);
+            s.s("BEST FOR THIS CODE ").n(best);
             text.print_center(16, s.as_str(), PAL_GOLD);
             text.print_center(18, "A: START   B: BACK", PAL_GREY);
         }
@@ -536,6 +536,9 @@ fn results(ctx: &mut Ctx, r: RunResult, cfg: Config) -> Scene {
     if ctx.save.data.needles == 15 {
         unlock_ach(ctx, ACH_COLLECT);
     }
+    if cfg.mode == MODE_DAILY {
+        ctx.save.record_seed(ctx.save.data.daily_code, r.score);
+    }
     let rank = ctx.save.qualifies(cfg.mode, r.score);
     ctx.save.write();
 
@@ -556,7 +559,7 @@ fn results(ctx: &mut Ctx, r: RunResult, cfg: Config) -> Scene {
         if shown < r.score {
             shown = (shown + 1 + r.score / 60).min(r.score);
             text.opaque = true;
-            text.number(22, 5, shown, 8, b'0', PAL_GOLD);
+            text.number(26, 5, shown, 8, b'0', PAL_GOLD);
             text.opaque = false;
             if t % 4 == 0 {
                 ctx.audio.play(Sfx::MenuMove);
@@ -614,54 +617,63 @@ fn results(ctx: &mut Ctx, r: RunResult, cfg: Config) -> Scene {
             text.panel(3, 4, 24, 9, PAL_WHITE);
             text.opaque = true;
             text.print(5, 5, "SCORE", PAL_WHITE);
-            text.number(22, 5, shown, 8, b'0', PAL_GOLD);
-            let rows: [(&str, u32); 5] = [
-                ("WAVE", r.wave),
-                ("FOES UNRAVELLED", r.kills),
-                ("BEST STITCH", r.best_stitch),
-                ("MAX COMBO", r.max_combo),
-                ("KNOTS UNTIED", r.knots),
-            ];
-            for (i, (l, v)) in rows.iter().enumerate() {
-                let y = 6 + i as i32;
-                text.print(5, y, l, PAL_GREY);
-                text.number(25, y, *v, 0, b' ', PAL_WHITE);
-            }
+            text.number(26, 5, shown, 8, b'0', PAL_GOLD);
             let secs = r.frames / 60;
-            let mut s = SBuf::new();
-            s.s("TIME ").n(secs / 60).s(":").n_pad(secs % 60, 2);
-            text.print(5, 11, s.as_str(), PAL_GREY);
-            text.opaque = false;
-            if let Some(rk) = rank {
-                if entering {
-                    let mut s = SBuf::new();
-                    s.s("NEW RECORD! RANK ").n(rk as u32 + 1);
-                    text.print_center(14, s.as_str(), PAL_GOLD);
-                    for i in 0..3 {
-                        let ch = [initials[i]];
-                        let st = core::str::from_utf8(&ch).unwrap_or("?");
-                        text.big(11 + 3 * i as i32, 15, st, if i == ipos { PAL_CYAN } else { PAL_WHITE });
-                    }
-                    text.print_center(18, "ENTER INITIALS", PAL_GREY);
+            let mut tm = SBuf::new();
+            tm.n(secs / 60).s(":").n_pad(secs % 60, 2);
+            let left: [(&str, u32); 3] = [("WAVE", r.wave), ("FOES", r.kills), ("COMBO", r.max_combo)];
+            let right: [(&str, u32); 3] = [("TIME", 0), ("STITCH", r.best_stitch), ("KNOTS", r.knots)];
+            for i in 0..3 {
+                let y = 7 + 2 * i as i32;
+                text.print(5, y, left[i].0, PAL_GREY);
+                text.number(14, y, left[i].1, 0, b' ', PAL_WHITE);
+                text.print(16, y, right[i].0, PAL_GREY);
+                if i == 0 {
+                    text.print(26 - tm.len as i32, y, tm.as_str(), PAL_WHITE);
                 } else {
-                    text.print_center(14, "RECORD SAVED!", PAL_GOLD);
+                    text.number(26, y, right[i].1, 0, b' ', PAL_WHITE);
                 }
             }
-            if !entering {
-                let mut y = 15;
+            text.opaque = false;
+            if entering {
+                let mut s = SBuf::new();
+                s.s("NEW RECORD! RANK ").n(rank.unwrap_or(0) as u32 + 1);
+                text.print_center(14, s.as_str(), PAL_GOLD);
+                for i in 0..3 {
+                    let ch = [initials[i]];
+                    let st = core::str::from_utf8(&ch).unwrap_or("?");
+                    text.big(11 + 3 * i as i32, 15, st, if i == ipos { PAL_CYAN } else { PAL_WHITE });
+                }
+                text.print_center(18, "ENTER INITIALS", PAL_GREY);
+            } else {
+                // up to two lines of news, with a gap between them
+                let mut lines: alloc::vec::Vec<(SBuf, u8)> = alloc::vec::Vec::new();
+                if rank.is_some() {
+                    let mut s = SBuf::new();
+                    s.s("RECORD SAVED!");
+                    lines.push((s, PAL_GOLD));
+                }
                 if let Some(n) = new_needle {
                     let mut s = SBuf::new();
                     s.s("NEW NEEDLE: ").s(NEEDLES[n].name);
-                    text.print_center(y, s.as_str(), PAL_LIME);
-                    y += 1;
+                    lines.push((s, PAL_LIME));
                 }
-                let mut shown_ach = 0;
                 for i in 0..12 {
-                    if new_ach & (1 << i) != 0 && shown_ach < 2 {
-                        text.put(4, y, T_STAR, PAL_GOLD);
-                        text.print(6, y, ACHIEVEMENTS[i].0, PAL_GOLD);
-                        y += 1;
-                        shown_ach += 1;
+                    if new_ach & (1 << i) != 0 {
+                        let mut s = SBuf::new();
+                        s.s("FEAT: ").s(ACHIEVEMENTS[i].0);
+                        lines.push((s, PAL_GOLD));
+                    }
+                }
+                let extra = lines.len().saturating_sub(2);
+                for (k, (l, pal)) in lines.iter().take(2).enumerate() {
+                    let y = 14 + 2 * k as i32;
+                    if k == 1 && extra > 0 {
+                        let mut s = SBuf::new();
+                        s.s(l.as_str()).s(" +").n(extra as u32);
+                        text.print_center(y, s.as_str(), *pal);
+                    } else {
+                        text.print_center(y, l.as_str(), *pal);
                     }
                 }
                 text.print_center(19, "A: MENU  SELECT: RETRY", PAL_GREY);
@@ -702,7 +714,7 @@ fn records(ctx: &mut Ctx) -> Scene {
         if dirty {
             dirty = false;
             text.clear();
-            let titles = ["RUN SCORES", "ENDLESS SCORES", "DAILY SCORES", "FEATS 1/2", "FEATS 2/2", "LIFETIME"];
+            let titles = ["RUN SCORES", "ENDLESS SCORES", "SEED SCORES", "FEATS 1/2", "FEATS 2/2", "LIFETIME"];
             text.put(1, 1, T_ARROW_L, PAL_CYAN);
             text.put(28, 1, T_ARROW_R, PAL_CYAN);
             text.print_center(1, titles[page], PAL_GOLD);
@@ -742,7 +754,7 @@ fn records(ctx: &mut Ctx) -> Scene {
                     let got = (0..12).filter(|&i| ctx.save.has_ach(i)).count() as u32;
                     let mut s = SBuf::new();
                     s.n(got).s("/12 UNLOCKED");
-                    text.print_center(17, s.as_str(), PAL_CYAN);
+                    text.print_center(16, s.as_str(), PAL_CYAN);
                 }
                 _ => {
                     let st = ctx.save.data.stats;
@@ -757,7 +769,7 @@ fn records(ctx: &mut Ctx) -> Scene {
                         ("MINUTES PLAYED", st.frames / 3600),
                     ];
                     for (i, (l, v)) in rows.iter().enumerate() {
-                        let y = 4 + 2 * i as i32;
+                        let y = 3 + 2 * i as i32;
                         text.print(3, y, l, PAL_GREY);
                         text.number(27, y, *v, 0, b' ', PAL_WHITE);
                     }
@@ -975,7 +987,7 @@ fn howto(ctx: &mut Ctx, then_play: bool) -> Scene {
     let mut t: u32 = 0;
     let mut dirty = true;
     // demo loop points
-    let loop_pts: [(i32, i32); 5] = [(70, 70), (140, 60), (170, 105), (120, 135), (60, 115)];
+    let loop_pts: [(i32, i32); 5] = [(70, 40), (140, 32), (170, 72), (120, 100), (60, 86)];
     loop {
         ctx.tick();
         t += 1;
@@ -1069,12 +1081,12 @@ fn howto(ctx: &mut Ctx, then_play: bool) -> Scene {
                 sprites[ns] = (0, pos.0, pos.1, 0);
                 ns += 1;
                 if cyc < 125 {
-                    sprites[ns] = (1, 110, 95, ((t / 16) % 2) as usize);
+                    sprites[ns] = (1, 110, 62, ((t / 16) % 2) as usize);
                     ns += 1;
-                    sprites[ns] = (2, 135, 100, ((t / 16) % 2) as usize);
+                    sprites[ns] = (2, 135, 68, ((t / 16) % 2) as usize);
                     ns += 1;
                     if page == 2 {
-                        sprites[ns] = (3, 95, 110, ((t / 16) % 2) as usize);
+                        sprites[ns] = (3, 95, 78, ((t / 16) % 2) as usize);
                         ns += 1;
                     }
                 }

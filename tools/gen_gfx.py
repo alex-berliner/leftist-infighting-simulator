@@ -266,6 +266,11 @@ for ch in BIG_CHARS:
         for tx in range(2):
             ui_tiles.append([g[ty * 8 + y][tx * 8:tx * 8 + 8] for y in range(8)])
 
+# Opaque copies of the big font (background = panel fill index 6) for banners
+BIG_OPAQUE_BASE = len(ui_tiles)
+for i in range(BIG_BASE, BIG_OPAQUE_BASE):
+    ui_tiles.append([[6 if v == 0 else v for v in r] for r in ui_tiles[i]])
+
 with open(os.path.join(BGD, "ui.bin"), "wb") as f:
     for t in ui_tiles:
         f.write(pack_tile(t))
@@ -842,7 +847,7 @@ for name, col in (("digits_gold", GOLD), ("digits_white", WHITE), ("digits_cyan"
     strip(frames, name)
 
 # Boss core 64x64: a knot of interlocking rings
-def boss_core():
+def boss_core(name, outer, outer_d, inner, inner_d, core_hi, lobes, phase):
     frames = []
     for f in range(3):
         img = new(64, 64)
@@ -852,25 +857,27 @@ def boss_core():
                 d = math.hypot(cx, cy)
                 a = math.atan2(cy, cx)
                 c = None
-                # outer lobed ring (trefoil-ish)
-                lobe = 22 + 5 * math.cos(3 * a + (0.4 if f == 1 else 0))
+                lobe = 22 + 5 * math.cos(lobes * a + phase + (0.4 if f == 1 else 0))
                 if abs(d - lobe) < 2.2:
-                    c = VIOLET if abs(d - lobe) < 1.1 else VIOLET_D
-                inner = 13 + 3 * math.cos(3 * a + math.pi)
-                if abs(d - inner) < 1.8:
-                    c = MAGENTA if abs(d - inner) < 0.9 else MAGENTA_D
+                    c = outer if abs(d - lobe) < 1.1 else outer_d
+                inn = 13 + 3 * math.cos(lobes * a + math.pi + phase)
+                if abs(d - inn) < 1.8:
+                    c = inner if abs(d - inn) < 0.9 else inner_d
                 if d < 8:
-                    c = hexc("ffd0f0") if d < 3.5 else (MAGENTA if d < 6 else MAGENTA_D)
+                    c = core_hi if d < 3.5 else (inner if d < 6 else inner_d)
                     if f == 2:
-                        c = WHITE if d < 5 else hexc("ffd0f0")
+                        c = WHITE if d < 5 else core_hi
                 if c:
                     img.putpixel((x, y), c + (255,))
         frames.append(img)
     frames.append(silhouette(frames[0]))
-    strip(frames, "boss_core")
+    strip(frames, name)
 
 
-boss_core()
+boss_core("boss_core", VIOLET, VIOLET_D, MAGENTA, MAGENTA_D, hexc("ffd0f0"), 3, 0)
+boss_core("boss_core2", hexc("ff80c0"), hexc("a03060"), GOLD, GOLD_D, hexc("fff0b0"), 4, 0.3)
+boss_core("boss_core3", hexc("60e0d0"), hexc("207868"), CYAN, CYAN_D, hexc("e0ffff"), 5, 0.6)
+boss_core("boss_core4", ORANGE, ORANGE_D, RED, RED_D, hexc("ffe0c0"), 6, 0.2)
 # armour plate 16x16
 frames = []
 for f in range(2):
@@ -1010,6 +1017,7 @@ rs.append(f"pub const PANEL_BASE: u16 = {PANEL_BASE};\n")
 rs.append(f"pub const SOLID_BASE: u16 = {SOLID_BASE};\n")
 rs.append(f"pub const OPAQUE_BASE: u16 = {OPAQUE_BASE};\n")
 rs.append(f"pub const BIG_BASE: u16 = {BIG_BASE};\n")
+rs.append(f"pub const BIG_OPAQUE_BASE: u16 = {BIG_OPAQUE_BASE};\n")
 rs.append(f"pub const BIG_CHARS: &[u8] = b\"{BIG_CHARS}\";\n")
 rs.append(f"pub const UI_TILE_COUNT: usize = {len(ui_tiles)};\n")
 rs.append(f"pub const FAR_MAP: [u16; 1024] = {far_map};\n")

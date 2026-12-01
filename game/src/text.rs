@@ -188,8 +188,12 @@ impl Text {
         for &c in s.as_bytes() {
             let c = if c == b'x' { c } else { c.to_ascii_uppercase() };
             let idx = BIG_CHARS.iter().position(|&b| b == c).unwrap_or(BIG_CHARS.len() - 1) as u16;
-            let base = BIG_BASE + idx * 4;
-            if c == b' ' {
+            let base = if self.opaque { BIG_OPAQUE_BASE } else { BIG_BASE } + idx * 4;
+            if c == b' ' && self.opaque {
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    self.put(cx + dx, y + dy, PANEL_BASE + 4, pal);
+                }
+            } else if c == b' ' {
                 for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
                     self.blank(cx + dx, y + dy);
                 }
@@ -206,6 +210,16 @@ impl Text {
     pub fn big_center(&mut self, y: i32, s: &str, pal: u8) {
         let x = (30 - 2 * s.len() as i32) / 2;
         self.big(x, y, s, pal);
+    }
+
+    /// Full-width banner band (rows y0..=y1) with panel edges; text drawn on it should use `opaque`.
+    pub fn band(&mut self, y0: i32, y1: i32) {
+        for y in y0..=y1 {
+            let t = if y == y0 { PANEL_BASE + 1 } else if y == y1 { PANEL_BASE + 7 } else { PANEL_BASE + 4 };
+            for x in 0..30 {
+                self.put(x, y, t, PAL_WHITE);
+            }
+        }
     }
 
     /// 9-slice panel.

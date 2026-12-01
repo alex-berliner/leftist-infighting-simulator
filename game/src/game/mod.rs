@@ -131,6 +131,7 @@ pub struct Game {
     pub paused: bool,
     pub pause_sel: usize,
     pub pause_repeat: u32,
+    pub pause_confirm: bool,
     pub outcome: Option<Outcome>,
     pub white_flash: u32,
     pub wave_bonus: u32,
@@ -219,6 +220,7 @@ impl Game {
             paused: false,
             pause_sel: 0,
             pause_repeat: 0,
+            pause_confirm: false,
             outcome: None,
             white_flash: 0,
             wave_bonus: 0,
@@ -343,6 +345,7 @@ impl Game {
         if ctx.pressed(Button::Start) && matches!(self.phase, Phase::Play | Phase::WaveIntro | Phase::WaveClear) {
             self.paused = true;
             self.pause_sel = 0;
+            self.pause_confirm = false;
             ctx.audio.play(Sfx::MenuOk);
             self.draw_pause();
             return;
@@ -395,8 +398,19 @@ impl Game {
             ctx.audio.play(Sfx::MenuMove);
             self.draw_pause();
         }
+        if d != 0 {
+            self.pause_confirm = false;
+        }
         let resume = ctx.pressed(Button::Start) || ctx.pressed(Button::B) || (ctx.pressed(Button::A) && self.pause_sel == 0);
+        if ctx.pressed(Button::A) && self.pause_sel != 0 && !self.pause_confirm {
+            // restart / quit ask once more
+            self.pause_confirm = true;
+            ctx.audio.play(Sfx::MenuMove);
+            self.draw_pause();
+            return;
+        }
         if resume {
+            self.pause_confirm = false;
             self.paused = false;
             self.hud.clear_rect(0, 3, 30, 17);
             self.hud_dirty = true;
@@ -411,6 +425,8 @@ impl Game {
     }
 
     pub fn enter_wave_intro(&mut self, ctx: &mut Ctx) {
+        // release sprites from the previous wave (e.g. the last boss's frames) from VRAM
+        self.spr_cache.clear();
         self.phase = Phase::WaveIntro;
         self.phase_t = 0;
         self.damaged_wave = false;

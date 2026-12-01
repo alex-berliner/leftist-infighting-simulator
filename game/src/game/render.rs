@@ -1,10 +1,10 @@
 //! Drawing: sprites, HUD and overlays.
 use agb::{
     display::{
-        AffineMatrix, GraphicsFrame, Priority,
+        AffineMatrix, GraphicsFrame, Priority, WinIn,
         object::{AffineMatrixObject, AffineMode, Object, ObjectAffine, Sprite, SpriteVram},
     },
-    fixnum::{num, vec2},
+    fixnum::{Rect, num, vec2},
 };
 
 use super::update::{angle_of, plate_pos};
@@ -62,6 +62,14 @@ impl SprCache {
         SprCache { keys: alloc::boxed::Box::new([0; 256]), vals }
     }
 
+    /// Drop every cached sprite so unused ones can leave VRAM.
+    pub fn clear(&mut self) {
+        self.keys.fill(0);
+        for v in self.vals.iter_mut() {
+            *v = None;
+        }
+    }
+
     #[inline]
     pub fn get(&mut self, s: &'static Sprite) -> SpriteVram {
         let key = s as *const Sprite as usize;
@@ -89,6 +97,10 @@ fn obj(frame: &mut GraphicsFrame, cache: &mut SprCache, s: &'static Sprite, x: i
 #[cfg(feature = "cheats")]
 fn vline() -> u32 {
     crate::engine::timer3()
+}
+
+pub fn boss_name(sector: usize) -> &'static str {
+    ["THE KNOT", "THE TANGLE", "THE SNARL", "THE GORDIAN"][sector % 4]
 }
 
 fn kind_tip(k: Kind) -> &'static str {
@@ -124,6 +136,8 @@ impl Game {
 
         #[cfg(feature = "cheats")]
         let m1 = vline();
+        // plenty of spare CPU outside active play: draw overlays faster
+        self.hud.budget = if self.phase == Phase::Play && !self.paused { 48 } else { 72 };
         self.hud.flush();
         let mut frame = ctx.gfx.frame();
         self.draw_sprites(&mut frame, sx, sy);
@@ -133,6 +147,21 @@ impl Game {
         let canvas_id = self.canvas.bg.show(&mut frame);
         let sky = ctx.sky.show(&mut frame);
         let ids = [Some(canvas_id.into()), sky[0], sky[1], if ctx.fader.level >= 8 { Some(hud_id.into()) } else { None }];
+        {
+            // sprites never draw over the HUD strip
+            let wins = frame.windows();
+            let w0 = wins.win_in(WinIn::Win0);
+            w0.enable_background(hud_id).enable_background(canvas_id).enable_objects().enable_blending();
+            for b in sky.iter().flatten() {
+                w0.enable_background(*b);
+            }
+            w0.set_pos(Rect::new(vec2(0, 18), vec2(240, 142)));
+            let out = wins.win_out();
+            out.enable_background(hud_id).enable_background(canvas_id).enable_blending();
+            for b in sky.iter().flatten() {
+                out.enable_background(*b);
+            }
+        }
         if self.paused {
             let amount: agb::fixnum::Num<u8, 4> = num!(0.5);
             let mut fx = frame.blend().darken(amount);
@@ -316,7 +345,13 @@ impl Game {
                 let mo = AffineMatrixObject::new(AffineMatrix::from_rotation(-b.angle / 2));
                 let blink = b.dying > 0 && b.dying % 4 < 2;
                 if !blink {
-                    ObjectAffine::new(cache.get(a::BOSS_CORE.sprite(f)), mo, AffineMode::AffineDouble)
+                    let tag = match (b.level.max(1) - 1) % 4 {
+                        0 => &a::BOSS_CORE,
+                        1 => &a::BOSS_CORE2,
+                        2 => &a::BOSS_CORE3,
+                        _ => &a::BOSS_CORE4,
+                    };
+                    ObjectAffine::new(cache.get(tag.sprite(f)), mo, AffineMode::AffineDouble)
                         .set_pos((b.x.floor() - 64 + sx, b.y.floor() - 64 + sy))
                         .set_priority(Priority::P1)
                         .show(frame);
@@ -416,7 +451,8 @@ impl Game {
         }
         // boss or foes
         if let Some(b) = &self.boss {
-            text(&mut put, 15, 1, "KNOT", PAL_MAGENTA);
+            let nm = boss_name(((b.level.max(1) - 1) % 4) as usize);
+            text(&mut put, 19 - (nm.len() as i32 - 4), 1, &nm[4..], PAL_MAGENTA);
             for i in 0..b.max_hp.min(9) {
                 put(20 + i, 1, if i < b.hp { T_DIAMOND } else { T_DOT }, if i < b.hp { PAL_MAGENTA } else { PAL_GREY });
             }
@@ -452,16 +488,22 @@ impl Game {
         match self.phase {
             Phase::Dead => {
                 if self.phase_t == 40 {
+                    self.hud.band(7, 12);
+                    self.hud.opaque = true;
                     self.hud.big_center(8, "UNRAVELLED", PAL_RED);
                     let mut s = SBuf::new();
                     s.s("REACHED WAVE ").n(self.wave);
                     self.hud.print_center(11, s.as_str(), PAL_WHITE);
+                    self.hud.opaque = false;
                 }
             }
             Phase::Victory => {
                 if self.phase_t == 30 {
+                    self.hud.band(6, 11);
+                    self.hud.opaque = true;
                     self.hud.big_center(7, "VICTORY", PAL_GOLD);
                     self.hud.print_center(10, "THE LOOM IS MENDED", PAL_CYAN);
+                    self.hud.opaque = false;
                 }
             }
             Phase::WaveIntro => {
@@ -475,9 +517,12 @@ impl Game {
 
     pub fn draw_wave_banner(&mut self) {
         let boss = self.is_boss_wave();
+        let boss_name = boss_name(self.sector_for_wave(self.wave));
         let h = &mut self.hud;
         h.clear_rect(0, 3, 30, 16);
         let first_of_sector = self.wave % 5 == 1;
+        h.band(if first_of_sector { 3 } else { 6 }, 12);
+        h.opaque = true;
         if first_of_sector {
             let mut s = SBuf::new();
             s.s("SECTOR ").n((self.wave - 1) / 5 + 1);
@@ -485,7 +530,7 @@ impl Game {
             h.print_center(5, SECTOR_NAMES[self.sector % 4], PAL_CYAN);
         }
         if boss {
-            h.big_center(7, "THE KNOT", PAL_MAGENTA);
+            h.big_center(7, boss_name, PAL_MAGENTA);
             h.print_center(10, "STITCH A LOOP AROUND", PAL_WHITE);
             h.print_center(11, "ITS GLOWING CORE", PAL_WHITE);
         } else {
@@ -502,11 +547,14 @@ impl Game {
                 h.print_center(11, kind_tip(k), PAL_WHITE);
             }
         }
+        h.opaque = false;
     }
 
     pub fn draw_wave_clear(&mut self) {
         let h = &mut self.hud;
         h.clear_rect(0, 3, 30, 16);
+        h.band(6, 12);
+        h.opaque = true;
         h.big_center(7, "CLEAR!", PAL_CYAN);
         let mut s = SBuf::new();
         s.s("BONUS +").n(self.wave_bonus);
@@ -514,12 +562,15 @@ impl Game {
         if !self.damaged_wave {
             h.print_center(11, "FLAWLESS!", PAL_LIME);
         }
+        h.opaque = false;
     }
 
     pub fn draw_draft(&mut self) {
         let h = &mut self.hud;
         h.clear_rect(0, 3, 30, 17);
-        h.print_center(3, "CHOOSE A THREAD", PAL_GOLD);
+        h.opaque = true;
+        h.print_center(3, " CHOOSE A THREAD ", PAL_GOLD);
+        h.opaque = false;
         for k in 0..3 {
             let u = self.draft[k];
             let d = &UPGRADES[u];
@@ -531,7 +582,7 @@ impl Game {
             if u != U_MEND {
                 let lv = self.upg[u] + 1;
                 let mut s = SBuf::new();
-                if d.max == 1 {
+                if lv == 1 {
                     s.s("NEW");
                 } else {
                     s.s("LV").n(lv as u32);
@@ -547,18 +598,22 @@ impl Game {
     pub fn draw_pause(&mut self) {
         let h = &mut self.hud;
         h.clear_rect(0, 3, 30, 17);
-        h.panel(8, 4, 14, 9, PAL_WHITE);
+        h.panel(6, 4, 18, 11, PAL_WHITE);
         h.opaque = true;
         h.print_center(5, "PAUSED", PAL_GOLD);
         let items = ["RESUME", "RESTART", "QUIT"];
         for (i, it) in items.iter().enumerate() {
             let y = 7 + 2 * i as i32;
             h.print(12, y, it, if i == self.pause_sel { PAL_CYAN } else { PAL_GREY });
+            if i > 0 {
+                h.print(12 + it.len() as i32, y, if i == self.pause_sel && self.pause_confirm { "?" } else { " " }, PAL_RED);
+            }
         }
+        h.print_center(13, if self.pause_confirm { "CONFIRM WITH A" } else { "              " }, PAL_RED);
         h.opaque = false;
         let owned = self.upg.iter().filter(|&&l| l > 0).count();
         if owned > 0 {
-            h.print_center(14, "THREADS", PAL_GREY);
+            h.print_center(16, " THREADS ", PAL_GREY);
         }
     }
 
@@ -573,7 +628,7 @@ impl Game {
                 continue;
             }
             let x = 8 + (n % 12) * 19;
-            let y = 120 + (n / 12) * 18;
+            let y = 136 + (n / 12) * 14;
             Object::new(a::ICONS.sprite(UPGRADES[u].icon)).set_pos((x as i32, y as i32)).set_priority(Priority::P0).show(frame);
             n += 1;
         }

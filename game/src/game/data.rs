@@ -104,10 +104,10 @@ pub struct NeedleDef {
 }
 
 pub const NEEDLES: [NeedleDef; 4] = [
-    NeedleDef { name: "LUMEN", desc1: "BALANCED AND TRUE.", desc2: "THE FIRST NEEDLE.", unlock: "", speed: 384, dash_len: 64, dash_cd: 20, hearts: 0, dash_dmg: 1, charges: 1, pierce: false },
-    NeedleDef { name: "SWIFT", desc1: "FAST, FAR DASHES.", desc2: "ONE HEART LESS.", unlock: "REACH SECTOR 2", speed: 480, dash_len: 76, dash_cd: 16, hearts: -1, dash_dmg: 1, charges: 1, pierce: false },
-    NeedleDef { name: "HEAVY", desc1: "DASH SMASHES ARMOUR.", desc2: "SLOWER RECOVERY.", unlock: "DEFEAT 3 KNOTS", speed: 336, dash_len: 64, dash_cd: 28, hearts: 0, dash_dmg: 2, charges: 1, pierce: true },
-    NeedleDef { name: "TWIN", desc1: "TWO SHORT DASHES", desc2: "BACK TO BACK.", unlock: "CLEAR A FULL RUN", speed: 384, dash_len: 46, dash_cd: 34, hearts: 0, dash_dmg: 1, charges: 2, pierce: false },
+    NeedleDef { name: "LUMEN", desc1: "BALANCED, TRUE.", desc2: "THE FIRST ONE.", unlock: "", speed: 384, dash_len: 64, dash_cd: 20, hearts: 0, dash_dmg: 1, charges: 1, pierce: false },
+    NeedleDef { name: "SWIFT", desc1: "FAST, FAR DASH.", desc2: "ONE HEART LESS.", unlock: "REACH SECTOR 2", speed: 480, dash_len: 76, dash_cd: 16, hearts: -1, dash_dmg: 1, charges: 1, pierce: false },
+    NeedleDef { name: "HEAVY", desc1: "BREAKS ARMOUR.", desc2: "SLOW RECOVERY.", unlock: "UNTIE 3 KNOTS", speed: 336, dash_len: 64, dash_cd: 28, hearts: 0, dash_dmg: 2, charges: 1, pierce: true },
+    NeedleDef { name: "TWIN", desc1: "DOUBLE DASH.", desc2: "LONG RECHARGE.", unlock: "CLEAR A RUN", speed: 384, dash_len: 46, dash_cd: 34, hearts: 0, dash_dmg: 1, charges: 2, pierce: false },
 ];
 
 pub const DIFFICULTIES: [(&str, &str, i32); 3] = [

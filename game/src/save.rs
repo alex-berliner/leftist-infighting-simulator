@@ -2,7 +2,7 @@
 use agb::save::{SaveSlotManager, Slot};
 use serde::{Deserialize, Serialize};
 
-pub const SAVE_MAGIC: [u8; 32] = *b"nova-stitch-save-v1_____________";
+pub const SAVE_MAGIC: [u8; 32] = *b"nova-stitch-save-v2_____________";
 
 pub const MODE_RUN: usize = 0;
 pub const MODE_ENDLESS: usize = 1;
@@ -55,6 +55,8 @@ pub struct SaveData {
     pub last_needle: u8,
     pub last_difficulty: u8,
     pub daily_code: [u8; 4],
+    /// Best score per seed code (most recent codes kept).
+    pub seed_bests: [([u8; 4], u32); 8],
 }
 
 impl Default for SaveData {
@@ -71,6 +73,7 @@ impl Default for SaveData {
             last_needle: 0,
             last_difficulty: 1,
             daily_code: *b"STAR",
+            seed_bests: [([0; 4], 0); 8],
         }
     }
 }
@@ -118,6 +121,20 @@ impl SaveSys {
             list[i] = list[i - 1];
         }
         list[rank] = e;
+    }
+
+    pub fn seed_best(&self, code: [u8; 4]) -> u32 {
+        self.data.seed_bests.iter().find(|e| e.0 == code).map(|e| e.1).unwrap_or(0)
+    }
+
+    pub fn record_seed(&mut self, code: [u8; 4], score: u32) {
+        if let Some(e) = self.data.seed_bests.iter_mut().find(|e| e.0 == code) {
+            e.1 = e.1.max(score);
+            return;
+        }
+        // replace the lowest entry
+        let i = (0..8).min_by_key(|&i| self.data.seed_bests[i].1).unwrap_or(0);
+        self.data.seed_bests[i] = (code, score);
     }
 
     pub fn has_ach(&self, a: usize) -> bool {
