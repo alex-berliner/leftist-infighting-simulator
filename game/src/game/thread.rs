@@ -624,18 +624,3 @@ impl Thread {
     }
 }
 
-#[cfg(feature = "cheats")]
-#[unsafe(link_section = ".iwram")]
-#[instruction_set(arm::a32)]
-pub fn bench_writes(p: *mut u32, n: u32) {
-    for i in 0..n {
-        unsafe { p.add((i & 7) as usize).write_volatile(i) };
-    }
-}
-
-#[cfg(feature = "cheats")]
-impl Canvas {
-    pub fn tile_ptr(&self, i: usize) -> *mut u32 {
-        self.ptrs[i]
-    }
-}

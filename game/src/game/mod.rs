@@ -289,39 +289,6 @@ pub fn play(ctx: &mut Ctx, cfg: Config) -> Outcome {
         (0x0400_010E as *mut u16).write_volatile(0x0081);
     }
     let mut g = Game::new(cfg, &ctx.save.data);
-    #[cfg(feature = "cheats")]
-    {
-        use crate::engine::timer3;
-        let t0 = timer3();
-        g.canvas.core_only(10, 40, 110, 40, 1);
-        let t1 = timer3();
-        g.canvas.glow_only(10, 60, 110, 60, 2, 1);
-        let t2 = timer3();
-        g.canvas.dotted(10, 80, 110, 80, 3);
-        let t3 = timer3();
-        g.canvas.clear();
-        let t4 = timer3();
-        for _ in 0..100 {
-            g.canvas.plot(50, 50, 1);
-        }
-        let t5 = timer3();
-        g.canvas.fill_poly(&[(40, 40), (104, 40), (104, 104), (40, 104)], 15);
-        let t6 = timer3();
-        g.canvas.clear();
-        let t7 = timer3();
-        agb::println!("bench fill64 {} clear-after-fill {}", t6.wrapping_sub(t5) & 0xffff, t7.wrapping_sub(t6) & 0xffff);
-        let vp = g.canvas.tile_ptr(5);
-        let mut ram = alloc::vec![0u32; 8];
-        let a0 = timer3();
-        thread::bench_writes(vp, 1000);
-        let a1 = timer3();
-        thread::bench_writes(ram.as_mut_ptr(), 1000);
-        let a2 = timer3();
-        agb::println!("bench 1000 writes: vram {} ewram {}", a1.wrapping_sub(a0) & 0xffff, a2.wrapping_sub(a1) & 0xffff);
-        g.canvas.clear();
-        agb::println!("bench(ticks of 64cyc): core100 {} glow100 {} dotted100 {} clear {} plot x100 {}", t1.wrapping_sub(t0) & 0xffff, t2.wrapping_sub(t1) & 0xffff, t3.wrapping_sub(t2) & 0xffff, t4.wrapping_sub(t3) & 0xffff, t5.wrapping_sub(t4) & 0xffff);
-        g.canvas.clear();
-    }
     ctx.set_sector_palette(0);
     ctx.sky.show_near = true;
     g.enter_wave_intro(ctx);
