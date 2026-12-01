@@ -137,8 +137,12 @@ pub struct Game {
     pub last_hud: (u32, u32, i32, u8, u32),
     pub perf_max: u32,
     pub god: bool,
+    pub spr_cache: render::SprCache,
+    pub pending_fill: Option<Vec<(i32, i32)>>,
     pub bot_step: u32,
     pub bot_wait: u32,
+    pub bot_t: u32,
+    pub bot_target: (i32, i32, i32),
     pub perf_marks: [u32; 6],
 }
 
@@ -219,8 +223,12 @@ impl Game {
             last_hud: (u32::MAX, 0, 0, 0, 0),
             perf_max: 0,
             god: false,
+            spr_cache: render::SprCache::new(),
+            pending_fill: None,
             bot_step: 0,
             bot_wait: 0,
+            bot_t: 0,
+            bot_target: (120, 88, 40),
             perf_marks: [0; 6],
         };
         g.hud.clear();

@@ -95,6 +95,7 @@ pub struct Boss {
     pub dying: u32,
     pub intro: u32,
     pub level: u32,
+    pub next_anchor: Option<(i32, i32)>,
 }
 
 pub const SPARK_CYAN: u8 = 0;

@@ -122,6 +122,8 @@ impl Game {
                     }
                 }
                 if self.p.hp <= 0 {
+                    #[cfg(feature = "cheats")]
+                    agb::println!("DIED wave {} now={} score={} boss={}", self.wave, self.now, self.score, self.boss.is_some());
                     self.phase = Phase::Dead;
                     self.phase_t = 0;
                     ctx.audio.music(Music::None);
@@ -216,7 +218,7 @@ impl Game {
                 hp,
                 max_hp: hp,
                 angle: num!(0.),
-                plates: (4 + level as usize).min(8),
+                plates: (3 + level as usize).min(8),
                 flash: 0,
                 invuln: 0,
                 attack_t: 240,
@@ -224,6 +226,7 @@ impl Game {
                 dying: 0,
                 intro: 90,
                 level,
+                next_anchor: None,
             });
             self.damaged_boss = false;
             ctx.audio.play(Sfx::Roar);
@@ -332,7 +335,7 @@ impl Game {
 
     fn wave_cleared(&mut self, ctx: &mut Ctx) {
         #[cfg(feature = "cheats")]
-        agb::println!("wave {} cleared at now={}", self.wave, self.now);
+        agb::println!("wave {} cleared at now={} hp={}/{} score={}", self.wave, self.now, self.p.hp, self.p.max_hp, self.score);
         self.phase = Phase::WaveClear;
         self.phase_t = 0;
         let mut bonus = 250 * self.wave;
@@ -577,77 +580,134 @@ impl Game {
     fn bot(&mut self) -> (i32, i32, bool, bool) {
         let px = self.p.x.floor();
         let py = self.p.y.floor();
-        // pulse if a bullet is close
-        let mut press_b = false;
+        let can_dash = self.p.dash_t == 0 && self.p.charges > 0;
+        let sgn = |v: i32| if v > 3 { 1 } else if v < -3 { -1 } else { 0 };
+        self.bot_t += 1;
+
+        // --- danger: nearest threat (bullets, hazards, enemy bodies, boss parts)
+        let mut threat = (999, 0, 0);
+        let mut bullet_close = false;
         for b in self.bullets.iter() {
-            if approx_dist(b.x.floor() - px, b.y.floor() - py) < 16 && self.p.pulse > 0 {
-                press_b = true;
+            let d = approx_dist(b.x.floor() - px, b.y.floor() - py);
+            if d < 22 {
+                bullet_close = true;
+            }
+            if d < threat.0 {
+                threat = (d, b.x.floor(), b.y.floor());
             }
         }
-        // centroid of active enemies (or the boss)
-        let mut cx = 0;
-        let mut cy = 0;
-        let mut n = 0;
-        let mut nearest = (999, 0, 0);
+        for h in self.hazards.iter() {
+            let d = approx_dist(h.x - px, h.y - py);
+            if d < threat.0 {
+                threat = (d, h.x, h.y);
+            }
+        }
         for e in self.enemies.iter() {
             if e.spawn > 0 {
                 continue;
             }
-            let ex = e.x.floor();
-            let ey = e.y.floor();
-            cx += ex;
-            cy += ey;
-            n += 1;
-            let d = approx_dist(ex - px, ey - py);
-            if d < nearest.0 {
-                nearest = (d, ex, ey);
+            let d = approx_dist(e.x.floor() - px, e.y.floor() - py) - edef(e.kind).radius;
+            if d < threat.0 {
+                threat = (d, e.x.floor(), e.y.floor());
             }
         }
         if let Some(b) = &self.boss {
-            cx = b.x.floor();
-            cy = b.y.floor();
-            n = 1;
-        } else if n > 0 {
-            cx /= n;
-            cy /= n;
-        } else {
-            cx = 120;
-            cy = 88;
-        }
-        let sgn = |v: i32| if v > 6 { 1 } else if v < -6 { -1 } else { 0 };
-        let mut dx = 0;
-        let mut dy = 0;
-        let mut press_a = false;
-        if self.bot_wait > 0 {
-            self.bot_wait -= 1;
-        }
-        if nearest.0 < 22 && self.p.dash_t == 0 && self.bot_wait > 0 {
-            // dodge away from the nearest foe
-            dx = -sgn(nearest.1 - px);
-            dy = -sgn(nearest.2 - py);
-        } else if self.bot_step == 0 {
-            // approach a point offset from the centroid so the square loop surrounds it
-            let tx = cx - 32;
-            let ty = cy - 32;
-            dx = sgn(tx - px);
-            dy = sgn(ty - py);
-            if (dx == 0 && dy == 0) || self.bot_wait == 0 && approx_dist(tx - px, ty - py) < 40 {
-                self.bot_step = 1;
+            if b.dying == 0 {
+                let d = approx_dist(b.x.floor() - px, b.y.floor() - py) - 22;
+                if d < threat.0 {
+                    threat = (d, b.x.floor(), b.y.floor());
+                }
+                for k in 0..b.plates {
+                    let (x, y) = plate_pos(b, k);
+                    let d = approx_dist(x - px, y - py) - 14;
+                    if d < threat.0 {
+                        threat = (d, x, y);
+                    }
+                }
             }
-        } else if self.p.dash_t == 0 && self.p.charges > 0 && self.bot_wait == 0 {
-            let dirs = [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 0)];
-            let (ddx, ddy) = dirs[(self.bot_step - 1) as usize];
-            dx = ddx;
-            dy = ddy;
-            press_a = true;
-            self.bot_step += 1;
-            self.bot_wait = 6;
-            if self.bot_step > 5 {
+        }
+        let press_b = bullet_close && self.p.pulse > 0 && self.p.invuln == 0 && self.p.dash_t == 0 && self.bullets.len() >= 3;
+        if self.p.dash_t > 0 {
+            return (0, 0, false, press_b);
+        }
+        let in_danger = threat.0 < 10 && self.p.invuln == 0;
+
+        // --- choose / keep a loop target
+        let boss = self.boss.as_ref().filter(|b| b.dying == 0 && b.intro == 0).map(|b| (b.x.floor(), b.y.floor()));
+        if let Some((bx, by)) = boss {
+            if self.bot_step > 0 && approx_dist(bx - self.bot_target.0, by - self.bot_target.1) > 16 {
                 self.bot_step = 0;
-                self.bot_wait = 20;
             }
         }
-        (dx, dy, press_a, press_b)
+        if self.bot_step == 0 || self.bot_t > 420 {
+            let (tx, ty, r) = if let Some((bx, by)) = boss {
+                (bx, by, 46)
+            } else {
+                // densest point: the enemy with the most neighbours within 48px
+                let mut best = (0, 120, 88);
+                for e in self.enemies.iter() {
+                    if e.spawn > 0 {
+                        continue;
+                    }
+                    let (ex, ey) = (e.x.floor(), e.y.floor());
+                    let n = self.enemies.iter().filter(|o| approx_dist(o.x.floor() - ex, o.y.floor() - ey) < 48).count();
+                    if n > best.0 {
+                        best = (n, ex, ey);
+                    }
+                }
+                (best.1, best.2, 40)
+            };
+            let tx = tx.clamp(r + 8, 232 - r);
+            let ty = ty.clamp(r + 24, 152 - r);
+            self.bot_target = (tx, ty, r);
+            self.bot_step = 1;
+            self.bot_t = 0;
+        }
+        let (tx, ty, r) = self.bot_target;
+        let corners = [(tx - r, ty - r), (tx + r, ty - r), (tx + r, ty + r), (tx - r, ty + r)];
+        let dirs = [(1, 0), (0, 1), (-1, 0), (0, -1)];
+
+        if in_danger {
+            // dash (invulnerable) along the current side if possible, otherwise sidestep away
+            if can_dash {
+                let (ddx, ddy) = (-sgn(threat.1 - px), -sgn(threat.2 - py));
+                let (ddx, ddy) = if ddx == 0 && ddy == 0 { (1, 0) } else { (ddx, ddy) };
+                self.bot_step = 0;
+                return (ddx, ddy, true, press_b);
+            }
+            return (-sgn(threat.1 - px), -sgn(threat.2 - py), false, press_b);
+        }
+
+        if self.bot_step == 1 {
+            // walk to the first corner
+            let (cx, cy) = corners[0];
+            if approx_dist(cx - px, cy - py) < 6 {
+                self.bot_step = 2;
+            } else {
+                return (sgn(cx - px), sgn(cy - py), false, press_b);
+            }
+        }
+        // perimeter: steps 2..=6 walk sides 0,1,2,3 then side 0 again to close
+        let side = (self.bot_step as usize - 2) % 4;
+        let (ddx, ddy) = dirs[side];
+        let (nx, ny) = corners[(side + 1) % 4];
+        let done = match side {
+            0 => px >= nx,
+            1 => py >= ny,
+            2 => px <= nx,
+            _ => py <= ny,
+        };
+        if done {
+            self.bot_step += 1;
+            if self.bot_step > 6 || self.thread.verts.is_empty() && self.bot_step > 3 {
+                self.bot_step = 0;
+            }
+            return (0, 0, false, press_b);
+        }
+        // keep on the side line
+        let (lx, ly) = corners[side];
+        let (ox, oy) = if ddx != 0 { (0, sgn(ly - py)) } else { (sgn(lx - px), 0) };
+        (ddx + ox, ddy + oy, can_dash, press_b)
     }
 
     fn step_dash(&mut self, ctx: &mut Ctx) {
@@ -857,10 +917,14 @@ impl Game {
                 b.hp -= 1;
                 b.flash = 20;
                 b.invuln = 50;
+                // the Knot reels: a breather before its next volley
+                b.attack_t = b.attack_t.max(150);
                 boss_hit = true;
             }
         }
         if boss_hit {
+            #[cfg(feature = "cheats")]
+            agb::println!("BOSS HIT hp now {}", self.boss.as_ref().map(|b| b.hp).unwrap_or(0));
             ctx.audio.play(Sfx::BossHit);
             self.shake = self.shake.max(12);
             self.hitstop = self.hitstop.max(10);
@@ -911,10 +975,10 @@ impl Game {
         }
         self.rings.push(Ring { x: cx, y: cy, t: 0 });
 
-        // flash fill
-        self.canvas.clear();
-        self.canvas.fill_poly(poly, C_FLASH);
-        self.flash_t = 18;
+        // flash fill happens next frame (spreads the cost; hidden by the hit-stop)
+        self.pending_fill = Some(poly.to_vec());
+        self.hitstop = self.hitstop.max(2);
+        self.flash_t = 19;
         if self.upg[U_FIELD] > 0 {
             let dur = 90 * self.upg[U_FIELD] as u32;
             self.field = Some((poly.to_vec(), dur));
@@ -927,6 +991,10 @@ impl Game {
     }
 
     fn update_flash(&mut self, ctx: &mut Ctx) {
+        if let Some(poly) = self.pending_fill.take() {
+            self.canvas.clear();
+            self.canvas.fill_poly(&poly, C_FLASH);
+        }
         if self.flash_t > 0 {
             self.flash_t -= 1;
             let c = flash_colour(self.flash_t, ctx.save.data.options.flashes);
@@ -938,7 +1006,7 @@ impl Game {
             self.rebuild_canvas();
         } else {
             self.thread.sync(&mut self.canvas);
-            let life = 210 + 60 * self.upg[U_FADE] as u32;
+            let life = 240 + 60 * self.upg[U_FADE] as u32;
             self.thread.warn_oldest(&mut self.canvas, self.now, life);
         }
         // blink the expiring edge
@@ -1067,7 +1135,6 @@ impl Game {
         let burn_rate = if self.upg[U_HOT] > 0 { 30 / (1 + self.upg[U_HOT] as u8) } else { 30 };
         let player_hittable = self.p.invuln == 0 && self.p.dash_t == 0 && self.p.hp > 0;
         let mut hurt_player = false;
-        let n_edges = self.thread.verts.len();
         let now = self.now;
 
         let mut i = 0;
@@ -1161,7 +1228,7 @@ impl Game {
                             e.vy = num!(0.);
                         }
                         // sever thread
-                        if n_edges >= 2 {
+                        if self.thread.verts.len() >= 2 {
                             let a = (e.x.floor(), e.y.floor());
                             let b = (nx.floor(), ny.floor());
                             if let Some((sx, sy)) = self.thread.sever(a, b) {
@@ -1188,11 +1255,12 @@ impl Game {
 
             // thread burn (staggered)
             let r = edef(e.kind).radius;
-            if (i as u32 + now) % 4 == 0 && n_edges >= 2 {
+            let n_live = self.thread.verts.len();
+            if (i as u32 + now) % 4 == 0 && n_live >= 2 {
                 let ex = e.x.floor();
                 let ey = e.y.floor();
                 let mut touching = false;
-                for k in 0..n_edges - 1 {
+                for k in 0..n_live - 1 {
                     let b = self.thread.verts[k + 1];
                     if !b.dash_end {
                         continue;
@@ -1237,6 +1305,8 @@ impl Game {
         self.hazards.retain(|h| h.life > 0);
 
         if hurt_player {
+            #[cfg(feature = "cheats")]
+            agb::println!("cause: enemy/hazard");
             self.hurt_player(ctx);
         }
     }
@@ -1262,6 +1332,8 @@ impl Game {
         }
         self.bullets.retain(|b| b.life > 0);
         if hit {
+            #[cfg(feature = "cheats")]
+            agb::println!("cause: bullet");
             self.hurt_player(ctx);
         }
     }
@@ -1270,6 +1342,8 @@ impl Game {
         if self.p.invuln > 0 || self.p.hp <= 0 || self.god {
             return;
         }
+        #[cfg(feature = "cheats")]
+        agb::println!("hurt wave {} hp {} boss {} bullets {}", self.wave, self.p.hp - 1, self.boss.is_some(), self.bullets.len());
         self.p.hp -= 1;
         self.p.invuln = 80 + 35 * self.upg[U_GLOW] as u32;
         self.p.hurt_flash = 12;
@@ -1384,9 +1458,26 @@ impl Game {
             return;
         }
         let phase = if b.hp * 2 <= b.max_hp { 1 } else { 0 };
-        let tf = F::new(b.t as i32);
-        b.x = num!(120.) + (tf / 700).sin() * 72;
-        b.y = num!(88.) + (tf / 430).sin() * 34;
+        // hold still at an anchor, then glide to the next one
+        const ANCH: [(i32, i32); 7] = [(120, 86), (74, 66), (166, 66), (166, 110), (74, 110), (120, 68), (120, 108)];
+        let anchor = |i: u32| ANCH[((i * 5 + 3 + b.level) % 7) as usize];
+        let hold = 200;
+        let glide = 80;
+        let seg = b.t / (hold + glide);
+        let g = (b.t % (hold + glide)) as i32;
+        let (ax, ay) = anchor(seg);
+        // telegraph the next anchor shortly before gliding
+        b.next_anchor = if g >= hold as i32 - 50 && g < hold as i32 { Some(anchor(seg + 1)) } else { None };
+        if g < hold as i32 {
+            b.x += (F::new(ax) - b.x) / 8;
+            b.y += (F::new(ay) - b.y) / 8;
+        } else {
+            let (cx, cy) = anchor(seg + 1);
+            let u = F::new(g - hold as i32) / glide as i32;
+            let k = u * u * (num!(3.) - u * 2);
+            b.x = F::new(ax) + (F::new(cx) - F::new(ax)) * k;
+            b.y = F::new(ay) + (F::new(cy) - F::new(ay)) * k;
+        }
         b.angle += F::from_raw(2 + phase * 2 + b.level as i32);
         if b.angle >= num!(1.) {
             b.angle -= num!(1.);
@@ -1401,7 +1492,7 @@ impl Game {
         b.summon_t -= 1;
         let mut summon = None;
         if b.summon_t <= 0 {
-            b.summon_t = 420 - 60 * phase;
+            b.summon_t = 480 - 60 * phase;
             summon = Some((b.x, b.y));
         }
         let bx = b.x.floor();
@@ -1411,7 +1502,8 @@ impl Game {
         if let Some((x, y, count, ang)) = fire {
             for k in 0..count {
                 let a = F::new(k) / count + ang;
-                self.bullets.push(Bullet { x, y, vx: a.cos() * num!(1.1), vy: a.sin() * num!(1.1), life: 400 });
+                let sp = if self.wave <= 5 { num!(0.95) } else { num!(1.1) };
+                self.bullets.push(Bullet { x, y, vx: a.cos() * sp, vy: a.sin() * sp, life: 400 });
             }
             ctx.audio.play(Sfx::Shot);
         }
@@ -1426,13 +1518,15 @@ impl Game {
         let px = self.p.x.floor();
         let py = self.p.y.floor();
         if self.p.invuln == 0 && self.p.dash_t == 0 && self.p.hp > 0 {
-            let mut hit = approx_dist(bx - px, by - py) < 14;
+            let mut hit = approx_dist(bx - px, by - py) < 12;
             for (x, y) in plates {
-                if approx_dist(x - px, y - py) < 9 {
+                if approx_dist(x - px, y - py) < 8 {
                     hit = true;
                 }
             }
             if hit {
+                #[cfg(feature = "cheats")]
+                agb::println!("cause: boss body");
                 self.hurt_player(ctx);
             }
         }
@@ -1517,7 +1611,7 @@ impl Game {
         }
         self.rings.retain(|r| r.t < 16);
         // thread expiry
-        let life = 210 + 60 * self.upg[U_FADE] as u32;
+        let life = 240 + 60 * self.upg[U_FADE] as u32;
         let max_dash = 5 + self.upg[U_SPOOL] as usize;
         let dashing = self.p.dash_t > 0;
         self.thread.expire(self.now, life, max_dash, dashing);
@@ -1526,7 +1620,7 @@ impl Game {
 
 pub fn plate_pos(b: &Boss, k: usize) -> (i32, i32) {
     let a = b.angle + F::new(k as i32) / b.plates as i32;
-    let r = num!(34.);
+    let r = num!(29.);
     ((b.x + a.cos() * r).floor(), (b.y + a.sin() * r).floor())
 }
 

@@ -2,7 +2,7 @@
 use agb::{
     display::{
         AffineMatrix, GraphicsFrame, Priority,
-        object::{AffineMatrixObject, AffineMode, Object, ObjectAffine, Sprite},
+        object::{AffineMatrixObject, AffineMode, Object, ObjectAffine, Sprite, SpriteVram},
     },
     fixnum::{num, vec2},
 };
@@ -48,9 +48,42 @@ pub fn needle_tag(n: usize) -> &'static agb::display::object::Tag {
     }
 }
 
+/// Open-addressed cache of sprites already in VRAM, keyed by sprite address.
+/// Avoids agb's per-object hashmap lookup; clones are just refcount bumps.
+pub struct SprCache {
+    keys: alloc::boxed::Box<[usize; 256]>,
+    vals: alloc::vec::Vec<Option<SpriteVram>>,
+}
+
+impl SprCache {
+    pub fn new() -> Self {
+        let mut vals = alloc::vec::Vec::with_capacity(256);
+        vals.resize_with(256, || None);
+        SprCache { keys: alloc::boxed::Box::new([0; 256]), vals }
+    }
+
+    #[inline]
+    pub fn get(&mut self, s: &'static Sprite) -> SpriteVram {
+        let key = s as *const Sprite as usize;
+        let mut h = (key >> 2).wrapping_mul(2654435761) >> 24 & 255;
+        loop {
+            if self.keys[h] == key {
+                return self.vals[h].clone().unwrap();
+            }
+            if self.keys[h] == 0 {
+                let v = SpriteVram::from(s);
+                self.keys[h] = key;
+                self.vals[h] = Some(v.clone());
+                return v;
+            }
+            h = (h + 1) & 255;
+        }
+    }
+}
+
 #[inline]
-fn obj(frame: &mut GraphicsFrame, s: &'static Sprite, x: i32, y: i32) {
-    Object::new(s).set_pos((x, y)).set_priority(Priority::P1).show(frame);
+fn obj(frame: &mut GraphicsFrame, cache: &mut SprCache, s: &'static Sprite, x: i32, y: i32) {
+    Object::new(cache.get(s)).set_pos((x, y)).set_priority(Priority::P1).show(frame);
 }
 
 #[cfg(feature = "cheats")]
@@ -143,6 +176,10 @@ impl Game {
 
     fn draw_sprites(&mut self, frame: &mut GraphicsFrame, sx: i32, sy: i32) {
         let t = self.now;
+        if self.paused {
+            self.draw_pause_sprites(frame);
+        }
+        let cache = &mut self.spr_cache;
         // popups on top
         for p in self.popups.iter() {
             if p.life < 8 && p.life % 2 == 0 {
@@ -153,17 +190,14 @@ impl Game {
             let digits = crate::text::fmt_u32(p.value, &mut b);
             let w = digits.len() as i32 * 6 + 6;
             let mut x = p.x - w / 2 + sx;
-            obj(frame, tag.sprite(10), x - 1, p.y - 4 + sy);
+            obj(frame, cache, tag.sprite(10), x - 1, p.y - 4 + sy);
             x += 6;
             for &d in digits {
-                obj(frame, tag.sprite((d - b'0') as usize), x - 1, p.y - 4 + sy);
+                obj(frame, cache, tag.sprite((d - b'0') as usize), x - 1, p.y - 4 + sy);
                 x += 6;
             }
         }
 
-        if self.paused {
-            self.draw_pause_sprites(frame);
-        }
         if self.phase == Phase::Draft {
             for k in 0..3 {
                 let u = self.draft[k];
@@ -189,7 +223,7 @@ impl Game {
                 m = AffineMatrix::from_scale(vec2(s, num!(1.0) / s)) * m;
             }
             let mo = AffineMatrixObject::new(m);
-            ObjectAffine::new(tag.sprite(f), mo, AffineMode::Affine)
+            ObjectAffine::new(cache.get(tag.sprite(f)), mo, AffineMode::Affine)
                 .set_pos((p.x.floor() - 8 + sx, p.y.floor() - 8 + sy))
                 .set_priority(Priority::P1)
                 .show(frame);
@@ -205,12 +239,12 @@ impl Game {
                 PickupKind::Orb => &a::ORB,
             };
             let bob = (((t + pk.life as u32) / 10) % 2) as i32;
-            obj(frame, tag.sprite(((t / 12) % 2) as usize), pk.x.floor() - 4 + sx, pk.y.floor() - 4 - bob + sy);
+            obj(frame, cache, tag.sprite(((t / 12) % 2) as usize), pk.x.floor() - 4 + sx, pk.y.floor() - 4 - bob + sy);
         }
 
         // bullets
         for b in self.bullets.iter() {
-            obj(frame, a::BULLET.sprite(((t / 4) % 2) as usize), b.x.floor() - 4 + sx, b.y.floor() - 4 + sy);
+            obj(frame, cache, a::BULLET.sprite(((t / 4) % 2) as usize), b.x.floor() - 4 + sx, b.y.floor() - 4 + sy);
         }
 
         // boss plates
@@ -219,7 +253,7 @@ impl Game {
                 for k in 0..b.plates {
                     let (x, y) = plate_pos(b, k);
                     let f = if b.flash > 0 && b.flash % 4 < 2 { 2 } else { ((t / 10) % 2) as usize };
-                    obj(frame, a::PLATE.sprite(f), x - 8 + sx, y - 8 + sy);
+                    obj(frame, cache, a::PLATE.sprite(f), x - 8 + sx, y - 8 + sy);
                 }
             }
         }
@@ -231,7 +265,7 @@ impl Game {
             if e.spawn > 0 {
                 let f = ((40 - e.spawn as usize) / 10).min(3);
                 if e.spawn % 4 < 3 {
-                    obj(frame, a::TELEGRAPH.sprite(f), ex - 8, ey - 8);
+                    obj(frame, cache, a::TELEGRAPH.sprite(f), ex - 8, ey - 8);
                 }
                 continue;
             }
@@ -245,12 +279,24 @@ impl Game {
                 let ang = if e.state == 1 { angle_of(e.vx, e.vy) + num!(0.25) } else { e.angle };
                 let mo = AffineMatrixObject::new(AffineMatrix::from_rotation(-ang));
                 let ff = if e.state == 0 && e.t > 30 && e.t % 6 < 3 { 2 } else { f };
-                ObjectAffine::new(tag.sprite(ff), mo, AffineMode::Affine)
+                ObjectAffine::new(cache.get(tag.sprite(ff)), mo, AffineMode::Affine)
                     .set_pos((ex - 8, ey - 8))
                     .set_priority(Priority::P1)
                     .show(frame);
             } else {
-                obj(frame, tag.sprite(f), ex - half, ey - half);
+                obj(frame, cache, tag.sprite(f), ex - half, ey - half);
+            }
+        }
+
+        // boss glide telegraph: shrinking rings at the destination
+        if let Some(b) = &self.boss {
+            if let Some((nx, ny)) = b.next_anchor {
+                if t % 6 < 4 {
+                    let f = ((t / 8) % 4) as usize;
+                    obj(frame, cache, a::TELEGRAPH.sprite(f), nx - 8 + sx, ny - 8 + sy);
+                    obj(frame, cache, a::TELEGRAPH.sprite((f + 2) % 4), nx - 8 + sx - 12, ny - 8 + sy);
+                    obj(frame, cache, a::TELEGRAPH.sprite((f + 2) % 4), nx - 8 + sx + 12, ny - 8 + sy);
+                }
             }
         }
 
@@ -267,7 +313,7 @@ impl Game {
                 let mo = AffineMatrixObject::new(AffineMatrix::from_rotation(-b.angle / 2));
                 let blink = b.dying > 0 && b.dying % 4 < 2;
                 if !blink {
-                    ObjectAffine::new(a::BOSS_CORE.sprite(f), mo, AffineMode::AffineDouble)
+                    ObjectAffine::new(cache.get(a::BOSS_CORE.sprite(f)), mo, AffineMode::AffineDouble)
                         .set_pos((b.x.floor() - 64 + sx, b.y.floor() - 64 + sy))
                         .set_priority(Priority::P1)
                         .show(frame);
@@ -280,18 +326,18 @@ impl Game {
             if h.life < 30 && h.life % 4 < 2 {
                 continue;
             }
-            obj(frame, a::HAZARD.sprite(((t / 6) % 2) as usize), h.x - 4 + sx, h.y - 4 + sy);
+            obj(frame, cache, a::HAZARD.sprite(((t / 6) % 2) as usize), h.x - 4 + sx, h.y - 4 + sy);
         }
 
         // sparks
         for s in self.sparks.iter() {
             let f = (((s.max - s.life) as usize) * 4 / s.max as usize).min(3);
-            obj(frame, spark_tag(s.colour).sprite(f), s.x.floor() - 4 + sx, s.y.floor() - 4 + sy);
+            obj(frame, cache, spark_tag(s.colour).sprite(f), s.x.floor() - 4 + sx, s.y.floor() - 4 + sy);
         }
 
         // rings
         for r in self.rings.iter() {
-            obj(frame, a::RING.sprite((r.t / 4).min(3) as usize), r.x - 16 + sx, r.y - 16 + sy);
+            obj(frame, cache, a::RING.sprite((r.t / 4).min(3) as usize), r.x - 16 + sx, r.y - 16 + sy);
         }
     }
 
