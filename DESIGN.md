@@ -48,3 +48,12 @@ Boot splash, Title, Main menu, Needle/difficulty select, In-game (wave banner, t
 Shake, hit-stop, particles, stitch flash via blend, iris/fade transitions, 3-layer parallax, spawn telegraphs, score popups, card slide-in.
 SFX: dash, thread, stitch small/big, pop, clank, shot, hurt, pulse, pickup, menu move/confirm, wave clear, boss roar.
 Music: title, sectors 1-2, sectors 3-4, boss, results.
+
+## Implementation notes (what shipped, 2026-12-01)
+- Thread is continuous: gaps between dashes become dotted "connector" thread. Loops may use connectors; only bright dash thread burns foes. Thread lasts 4 s (Slow Fade +1 s each); the oldest dash segment blinks before it fades.
+- Up to 5 dash segments (Long Spool +1 each). A stitch consumes the whole thread.
+- Knot boss: holds at an anchor, then glides to the next one (destination telegraphed with rings). 3 + level plates orbit at 29 px, deflect dashes and hurt on contact. HP 2 + level stitches. After each stitch it pauses its volleys. Summons adds periodically.
+- 19 upgrades (18 + Mend), drafted after every wave. Static Field reuses the stitch flash pixels as the field.
+- Spitters strafe along walls instead of retreating into them; the arena top sits below a thin HUD line so nothing hides under the HUD.
+- Not implemented from the design: shrinking arena in sector 4, grid ripple effect.
+- Difficulty sanity (autoplay bot, no cheats): Standard clears waves 1-4 reliably and sometimes beats Knot 1 and 2; Calm beats Knot 1 about half the time.
