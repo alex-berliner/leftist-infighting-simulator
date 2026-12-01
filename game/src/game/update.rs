@@ -53,7 +53,16 @@ impl Game {
         if self.white_flash > 0 {
             self.white_flash -= 1;
         }
+        #[cfg(feature = "cheats")]
+        let t0 = crate::engine::timer3();
         self.update_flash(ctx);
+        #[cfg(feature = "cheats")]
+        {
+            let d = crate::engine::timer3().wrapping_sub(t0) & 0xffff;
+            if d > 1000 {
+                agb::println!("slow flash/canvas: {}", d);
+            }
+        }
 
         if self.hitstop > 0 {
             self.hitstop -= 1;
@@ -75,15 +84,43 @@ impl Game {
                 }
             }
             Phase::Play => {
+                #[cfg(feature = "cheats")]
+                let mut tm = [0u32; 8];
+                #[cfg(feature = "cheats")]
+                let mut last = crate::engine::timer3();
+                macro_rules! mark {
+                    ($i:expr) => {
+                        #[cfg(feature = "cheats")]
+                        {
+                            let now = crate::engine::timer3();
+                            tm[$i] = now.wrapping_sub(last) & 0xffff;
+                            last = now;
+                        }
+                    };
+                }
                 self.update_player(ctx, true);
+                mark!(0);
                 self.update_spawning(ctx);
+                mark!(1);
                 self.update_enemies(ctx);
+                mark!(2);
                 self.update_boss(ctx);
                 self.update_bullets(ctx);
+                mark!(3);
                 self.update_pickups(ctx);
+                mark!(4);
                 self.update_effects();
+                mark!(5);
                 self.update_combo();
                 self.update_field();
+                mark!(6);
+                #[cfg(feature = "cheats")]
+                {
+                    let total: u32 = tm.iter().sum();
+                    if total > 2000 {
+                        agb::println!("slow update: player {} spawn {} enemies {} bullets {} pickups {} effects {} field {}", tm[0], tm[1], tm[2], tm[3], tm[4], tm[5], tm[6]);
+                    }
+                }
                 if self.p.hp <= 0 {
                     self.phase = Phase::Dead;
                     self.phase_t = 0;
@@ -359,6 +396,25 @@ impl Game {
         if self.phase_t < 20 {
             return;
         }
+        #[cfg(feature = "bot")]
+        if self.phase_t == 40 {
+            self.draft_sel = self.rng.range(3) as usize;
+            let u = self.draft[self.draft_sel];
+            agb::println!("bot picks {}", UPGRADES[u].name);
+            self.apply_upgrade(u);
+            self.hud.clear_rect(0, 3, 30, 17);
+            let was_boss = self.is_boss_wave();
+            self.wave += 1;
+            self.hud_dirty = true;
+            if was_boss {
+                self.sector = self.sector_for_wave(self.wave);
+                self.phase = Phase::SectorChange;
+                self.phase_t = 0;
+            } else {
+                self.enter_wave_intro(ctx);
+            }
+            return;
+        }
         let d = ctx.nav_y(&mut self.draft_repeat);
         if d != 0 {
             self.draft_sel = ((self.draft_sel as i32 + d + 3) % 3) as usize;
@@ -453,6 +509,12 @@ impl Game {
                 dy += 1;
             }
         }
+        let mut press_a = control && input.is_just_pressed(Button::A);
+        let mut press_b = control && input.is_just_pressed(Button::B);
+        #[cfg(feature = "bot")]
+        if control {
+            (dx, dy, press_a, press_b) = self.bot();
+        }
         if dx != 0 || dy != 0 {
             let (fx, fy) = if dx != 0 && dy != 0 { (DIAG * dx, DIAG * dy) } else { (F::new(dx), F::new(dy)) };
             self.p.fx = fx;
@@ -486,7 +548,7 @@ impl Game {
             self.p.y = clampf(self.p.y + self.p.fy * speed, ARENA_T, ARENA_B);
         }
 
-        if control && input.is_just_pressed(Button::A) && self.p.charges > 0 && self.phase != Phase::Dead {
+        if press_a && self.p.charges > 0 && self.phase != Phase::Dead {
             // start a dash
             self.p.charges -= 1;
             self.p.dash_t = self.dash_frames();
@@ -499,9 +561,86 @@ impl Game {
             self.thread.start_dash(x, y, self.now);
             ctx.audio.play(Sfx::Dash);
         }
-        if control && input.is_just_pressed(Button::B) {
+        if press_b {
             self.pulse(ctx);
         }
+    }
+
+    #[cfg(feature = "bot")]
+    fn bot(&mut self) -> (i32, i32, bool, bool) {
+        let px = self.p.x.floor();
+        let py = self.p.y.floor();
+        // pulse if a bullet is close
+        let mut press_b = false;
+        for b in self.bullets.iter() {
+            if approx_dist(b.x.floor() - px, b.y.floor() - py) < 16 && self.p.pulse > 0 {
+                press_b = true;
+            }
+        }
+        // centroid of active enemies (or the boss)
+        let mut cx = 0;
+        let mut cy = 0;
+        let mut n = 0;
+        let mut nearest = (999, 0, 0);
+        for e in self.enemies.iter() {
+            if e.spawn > 0 {
+                continue;
+            }
+            let ex = e.x.floor();
+            let ey = e.y.floor();
+            cx += ex;
+            cy += ey;
+            n += 1;
+            let d = approx_dist(ex - px, ey - py);
+            if d < nearest.0 {
+                nearest = (d, ex, ey);
+            }
+        }
+        if let Some(b) = &self.boss {
+            cx = b.x.floor();
+            cy = b.y.floor();
+            n = 1;
+        } else if n > 0 {
+            cx /= n;
+            cy /= n;
+        } else {
+            cx = 120;
+            cy = 88;
+        }
+        let sgn = |v: i32| if v > 6 { 1 } else if v < -6 { -1 } else { 0 };
+        let mut dx = 0;
+        let mut dy = 0;
+        let mut press_a = false;
+        if self.bot_wait > 0 {
+            self.bot_wait -= 1;
+        }
+        if nearest.0 < 22 && self.p.dash_t == 0 && self.bot_wait > 0 {
+            // dodge away from the nearest foe
+            dx = -sgn(nearest.1 - px);
+            dy = -sgn(nearest.2 - py);
+        } else if self.bot_step == 0 {
+            // approach a point offset from the centroid so the square loop surrounds it
+            let tx = cx - 32;
+            let ty = cy - 32;
+            dx = sgn(tx - px);
+            dy = sgn(ty - py);
+            if (dx == 0 && dy == 0) || self.bot_wait == 0 && approx_dist(tx - px, ty - py) < 40 {
+                self.bot_step = 1;
+            }
+        } else if self.p.dash_t == 0 && self.p.charges > 0 && self.bot_wait == 0 {
+            let dirs = [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 0)];
+            let (ddx, ddy) = dirs[(self.bot_step - 1) as usize];
+            dx = ddx;
+            dy = ddy;
+            press_a = true;
+            self.bot_step += 1;
+            self.bot_wait = 6;
+            if self.bot_step > 5 {
+                self.bot_step = 0;
+                self.bot_wait = 20;
+            }
+        }
+        (dx, dy, press_a, press_b)
     }
 
     fn step_dash(&mut self, ctx: &mut Ctx) {
@@ -788,9 +927,18 @@ impl Game {
             if self.flash_t == 0 {
                 self.rebuild_canvas();
             }
-        } else if self.thread.dirty {
+        } else if self.thread.dirty || (self.field.is_some() && !self.thread.erased.is_empty()) {
             self.rebuild_canvas();
+        } else {
+            self.thread.sync(&mut self.canvas);
+            let life = 210 + 60 * self.upg[U_FADE] as u32;
+            self.thread.warn_oldest(&mut self.canvas, self.now, life);
         }
+        // blink the expiring edge
+        let on = (self.now / 4) % 2 == 0;
+        let (c, g) = if on { (agb::display::Rgb15(0x7fff), agb::display::Rgb15(0x5d7f)) } else { (agb::display::Rgb15(0x3def), agb::display::Rgb15(0x1d4a)) };
+        ctx.gfx.set_background_palette_colour(crate::assets::BGPAL_THREAD as usize, thread::C_WARN as usize, c);
+        ctx.gfx.set_background_palette_colour(crate::assets::BGPAL_THREAD as usize, thread::C_WARN_GLOW as usize, g);
         if self.field.is_some() {
             // pulsing field colour
             let v = (self.now / 4) % 8;
@@ -1112,7 +1260,7 @@ impl Game {
     }
 
     pub fn hurt_player(&mut self, ctx: &mut Ctx) {
-        if self.p.invuln > 0 || self.p.hp <= 0 {
+        if self.p.invuln > 0 || self.p.hp <= 0 || self.god {
             return;
         }
         self.p.hp -= 1;

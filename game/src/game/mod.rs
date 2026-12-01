@@ -136,6 +136,9 @@ pub struct Game {
     pub wave_bonus: u32,
     pub last_hud: (u32, u32, i32, u8, u32),
     pub perf_max: u32,
+    pub god: bool,
+    pub bot_step: u32,
+    pub bot_wait: u32,
     pub perf_marks: [u32; 6],
 }
 
@@ -215,6 +218,9 @@ impl Game {
             wave_bonus: 0,
             last_hud: (u32::MAX, 0, 0, 0, 0),
             perf_max: 0,
+            god: false,
+            bot_step: 0,
+            bot_wait: 0,
             perf_marks: [0; 6],
         };
         g.hud.clear();
@@ -264,7 +270,37 @@ impl Game {
 
 /// Run one game until it ends.
 pub fn play(ctx: &mut Ctx, cfg: Config) -> Outcome {
+    #[cfg(feature = "cheats")]
+    unsafe {
+        // timer 3, prescaler 64 => 4389 ticks per frame
+        (0x0400_010E as *mut u16).write_volatile(0);
+        (0x0400_010E as *mut u16).write_volatile(0x0081);
+    }
     let mut g = Game::new(cfg, &ctx.save.data);
+    #[cfg(feature = "cheats")]
+    {
+        use crate::engine::timer3;
+        let t0 = timer3();
+        g.canvas.core_only(10, 40, 110, 40, 1);
+        let t1 = timer3();
+        g.canvas.glow_only(10, 60, 110, 60, 2, 1);
+        let t2 = timer3();
+        g.canvas.dotted(10, 80, 110, 80, 3);
+        let t3 = timer3();
+        g.canvas.clear();
+        let t4 = timer3();
+        for _ in 0..100 {
+            g.canvas.plot(50, 50, 1);
+        }
+        let t5 = timer3();
+        g.canvas.fill_poly(&[(40, 40), (104, 40), (104, 104), (40, 104)], 15);
+        let t6 = timer3();
+        g.canvas.clear();
+        let t7 = timer3();
+        agb::println!("bench fill64 {} clear-after-fill {}", t6.wrapping_sub(t5) & 0xffff, t7.wrapping_sub(t6) & 0xffff);
+        agb::println!("bench(ticks of 64cyc): core100 {} glow100 {} dotted100 {} clear {} plot x100 {}", t1.wrapping_sub(t0) & 0xffff, t2.wrapping_sub(t1) & 0xffff, t3.wrapping_sub(t2) & 0xffff, t4.wrapping_sub(t3) & 0xffff, t5.wrapping_sub(t4) & 0xffff);
+        g.canvas.clear();
+    }
     ctx.set_sector_palette(0);
     ctx.sky.show_near = true;
     g.enter_wave_intro(ctx);
@@ -274,8 +310,7 @@ pub fn play(ctx: &mut Ctx, cfg: Config) -> Outcome {
         ctx.tick();
         #[cfg(feature = "cheats")]
         {
-            let vcount = unsafe { (0x0400_0006 as *const u16).read_volatile() } as u32;
-            ctx.perf_start = (vcount + 228 - 160) % 228;
+            ctx.perf_start = crate::engine::timer3();
         }
         if g.outcome.is_some() && ctx.fader.done() {
             break;
@@ -283,8 +318,7 @@ pub fn play(ctx: &mut Ctx, cfg: Config) -> Outcome {
         g.frame_update(ctx);
         #[cfg(feature = "cheats")]
         {
-            let vcount = unsafe { (0x0400_0006 as *const u16).read_volatile() } as u32;
-            ctx.perf_upd = (vcount + 228 - 160) % 228;
+            ctx.perf_upd = crate::engine::timer3();
         }
         g.render(ctx);
     }
@@ -354,11 +388,12 @@ impl Game {
             self.hurt_player(ctx);
         }
         if ctx.pressed(Button::R) {
+            self.god = !self.god;
             self.p.hp = self.p.max_hp;
             self.hud_dirty = true;
         }
         if ctx.pressed(Button::Up) && self.phase == Phase::WaveIntro {
-            self.wave = (self.wave + 4) / 5 * 5;
+            self.wave = (self.wave / 5 + 1) * 5;
             self.sector = self.sector_for_wave(self.wave);
             ctx.set_sector_palette(self.sector);
             self.enter_wave_intro(ctx);

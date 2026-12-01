@@ -235,3 +235,8 @@ pub fn approx_dist(dx: i32, dy: i32) -> i32 {
     let (mx, mn) = if ax > ay { (ax, ay) } else { (ay, ax) };
     mx + (mn * 3) / 8
 }
+
+#[cfg(feature = "cheats")]
+pub fn timer3() -> u32 {
+    unsafe { (0x0400_010C as *const u16).read_volatile() as u32 }
+}

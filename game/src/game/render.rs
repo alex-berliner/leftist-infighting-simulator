@@ -55,8 +55,7 @@ fn obj(frame: &mut GraphicsFrame, s: &'static Sprite, x: i32, y: i32) {
 
 #[cfg(feature = "cheats")]
 fn vline() -> u32 {
-    let vcount = unsafe { (0x0400_0006 as *const u16).read_volatile() } as u32;
-    (vcount + 228 - 160) % 228
+    crate::engine::timer3()
 }
 
 fn kind_tip(k: Kind) -> &'static str {
@@ -126,13 +125,16 @@ impl Game {
         #[cfg(feature = "cheats")]
         {
             let m4 = vline();
-            let lines = m4;
-            if lines > self.perf_max {
-                self.perf_max = lines;
-                self.perf_marks = [ctx.perf_start, m0, m1, m2, m3, m4];
+            let st = ctx.perf_start;
+            let d = |a: u32| (a.wrapping_sub(st)) & 0xffff;
+            let total = d(m4);
+            if total > self.perf_max {
+                self.perf_max = total;
+                self.perf_marks = [d(ctx.perf_upd), d(m0), d(m1), d(m2), d(m3), d(m4)];
             }
             if self.now % 120 == 0 && self.now > 0 {
-                agb::println!("perf: max {}% (lines: tick-end {} update-end {} hud {} sprites {} shows {} audio {}) enemies {} sparks {}", self.perf_max * 100 / 228, self.perf_marks[0], self.perf_marks[1], self.perf_marks[2], self.perf_marks[3], self.perf_marks[4], self.perf_marks[5], self.enemies.len(), self.sparks.len());
+                let pc = |v: u32| v * 100 / 4389;
+                agb::println!("perf: worst {}% [update {} hud {} sprites {} audio {}] enemies {} sparks {}", pc(self.perf_max), pc(self.perf_marks[0]), pc(self.perf_marks[2] - self.perf_marks[1]), pc(self.perf_marks[3] - self.perf_marks[2]), pc(self.perf_marks[5] - self.perf_marks[4]), self.enemies.len(), self.sparks.len());
                 self.perf_max = 0;
             }
         }
@@ -339,7 +341,7 @@ impl Game {
         // score
         let mut s = SBuf::new();
         s.n_pad(self.score, 8);
-        text(&mut put, 11, 0, s.as_str(), PAL_GOLD);
+        text(&mut put, 10, 0, s.as_str(), PAL_GOLD);
         // wave
         let mut s = SBuf::new();
         s.s("WAVE ").n(self.wave);

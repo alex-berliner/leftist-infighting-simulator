@@ -188,8 +188,8 @@ impl Audio {
     }
 
     pub fn update_volumes(&mut self, o: &Options) {
-        unsafe { core::ptr::addr_of_mut!(MUSIC_VOL).write_volatile((o.music as i16) * 40) };
-        self.sfx_vol = Num::from_raw((o.sfx as i16) * 56);
+        unsafe { core::ptr::addr_of_mut!(MUSIC_VOL).write_volatile((o.music as i16) * 64) };
+        self.sfx_vol = Num::from_raw((o.sfx as i16) * 64);
     }
 
     /// Request a music change; takes effect on the next `frame`.
