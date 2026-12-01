@@ -182,7 +182,7 @@ impl Game {
         let blink = p.invuln > 0 && p.dash_t == 0 && (p.invuln / 3) % 2 == 0;
         if p.hp > 0 && !blink && self.phase != Phase::Dead {
             let tag = needle_tag(self.cfg.needle);
-            let f = if p.hurt_flash > 0 { 3 } else if p.dash_t > 0 { 1 } else { 0 };
+            let f = if p.hurt_flash > 0 { 3 } else if p.dash_t > 0 { 1 } else if p.charges == 0 { 2 } else { 0 };
             let mut m = AffineMatrix::from_rotation(-p.angle);
             if p.squash > 0 {
                 let s = num!(1.0) - F::new(p.squash as i32) / 40;
@@ -387,9 +387,14 @@ impl Game {
             if t == 149 || t == 150 {
                 self.hud.fill(0, 19, 30, 1, SOLID_BASE + 6, PAL_WHITE);
                 self.hud.put(1, 19, T_STAR, PAL_GOLD);
-                self.hud.print(3, 19, ACHIEVEMENTS[ach].0, PAL_GOLD);
-                let len = ACHIEVEMENTS[ach].0.len() as i32;
-                self.hud.print(4 + len, 19, "UNLOCKED", PAL_WHITE);
+                if ach >= 100 {
+                    self.hud.print(3, 19, "NEW NEEDLE:", PAL_LIME);
+                    self.hud.print(15, 19, NEEDLES[ach - 100].name, PAL_WHITE);
+                } else {
+                    self.hud.print(3, 19, ACHIEVEMENTS[ach].0, PAL_GOLD);
+                    let len = ACHIEVEMENTS[ach].0.len() as i32;
+                    self.hud.print(4 + len, 19, "UNLOCKED", PAL_WHITE);
+                }
             }
         }
     }
@@ -426,7 +431,7 @@ impl Game {
         let first_of_sector = self.wave % 5 == 1;
         if first_of_sector {
             let mut s = SBuf::new();
-            s.s("SECTOR ").n(self.sector as u32 + 1);
+            s.s("SECTOR ").n((self.wave - 1) / 5 + 1);
             h.print_center(4, s.as_str(), PAL_GREY);
             h.print_center(5, SECTOR_NAMES[self.sector % 4], PAL_CYAN);
         }

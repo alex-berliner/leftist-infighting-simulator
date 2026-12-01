@@ -647,11 +647,12 @@ def needle_frames(body, glow, dark, name):
     frames = []
     for f in range(3):
         img = new(16, 16)
-        L = 7.4 if f != 2 else 7.6
-        Wd = 2.6 if f == 0 else (3.0 if f == 1 else 2.2)
+        L = 7.4
+        Wd = 2.6 if f != 1 else 3.0
         pts = [(8 + L, 8), (8, 8 - Wd), (8 - L + 1.5, 8), (8, 8 + Wd)]
         m = mask_from_poly(16, 16, pts)
-        img = shade(m, glow, body)
+        # frame 2: cooling down (dimmed)
+        img = shade(m, glow, body) if f != 2 else shade(m, body, dark)
         # bright tip and eye
         for (x, y) in ((14, 7), (14, 8), (13, 7), (13, 8)):
             if img.getpixel((x, y))[3]:

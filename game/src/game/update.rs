@@ -357,6 +357,8 @@ impl Game {
         }
         if self.sector_for_wave(self.wave + 1) >= 1 && ctx.save.data.needles & 2 == 0 {
             ctx.save.data.needles |= 2;
+            self.toasts.push((101, 150));
+            ctx.audio.play(Sfx::Achieve);
         }
         if self.is_endless() && self.wave + 1 >= 25 {
             self.achieve(ctx, ACH_ENDLESS);
@@ -487,6 +489,11 @@ impl Game {
             self.p.dash_cd -= 1;
             if self.p.dash_cd == 0 {
                 self.p.charges = n.charges;
+                // a small glint says the dash is ready again
+                for k in 0..4 {
+                    let a = F::new(k) / 4 + num!(0.125);
+                    self.sparks.push(Spark { x: self.p.x, y: self.p.y, vx: a.cos(), vy: a.sin(), life: 8, max: 8, colour: SPARK_WHITE });
+                }
             }
         }
         if self.p.hp <= 0 {
@@ -1455,8 +1462,9 @@ impl Game {
         if !self.damaged_boss {
             self.achieve(ctx, ACH_FLAWLESS);
         }
-        if ctx.save.data.stats.knots + self.knots >= 3 {
+        if ctx.save.data.stats.knots + self.knots >= 3 && ctx.save.data.needles & 4 == 0 {
             ctx.save.data.needles |= 4;
+            self.toasts.push((102, 150));
         }
         // clear minions with the boss
         for i in 0..self.enemies.len() {
